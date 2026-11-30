@@ -480,12 +480,61 @@ class HuaweiOnuWeb
      */
     public function asegurarWanBridge(int $vlan): array
     {
+        $bridge = $this->obtenerOCrearWanBridge($vlan);
+        $this->atarPuertoAlBridge((string) ($bridge['domain'] ?? ''), 'SSID1');
+
+        return $bridge;
+    }
+
+    /**
+     * Segundo SSID 2.4 (índice 2), abierto, atado a la WAN bridge. No cambia el SSID 1 ni el de 5 GHz.
+     *
+     * @return array{ssid: string, vlan: int, wan: string, mode: string, puerto: string}
+     */
+    public function configurarSegundoSsid(string $ssid, int $vlan): array
+    {
+        $ssid = trim($ssid);
+        if ($ssid === '' || strlen($ssid) > 32) {
+            throw new RuntimeException('El SSID del hotspot debe tener entre 1 y 32 caracteres.');
+        }
+
+        $bridge = $this->obtenerOCrearWanBridge($vlan);
+        $indice = 2;
+        $domain = 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.'.$indice;
+        $wifi = $this->get('/html/amp/wlanbasic/WlanBasic.asp?2G');
+        $this->post(
+            '/html/amp/wlanbasic/set.cgi?y='.rawurlencode($domain)
+            .'&RequestFile=html/amp/wlanbasic/WlanBasic.asp',
+            self::payloadSsidAbierto($ssid, self::tokenDe($wifi))
+        );
+
+        $leido = $this->leerSsidsPorInstancia()[$indice] ?? '';
+        if ($leido !== $ssid) {
+            throw new RuntimeException('El segundo SSID no quedó como '.$ssid.'.');
+        }
+
+        $puerto = self::puertoSsid($indice);
+        $this->atarPuertoAlBridge((string) ($bridge['domain'] ?? ''), $puerto);
+
+        return [
+            'ssid' => $leido,
+            'vlan' => $vlan,
+            'wan' => $bridge['wan'],
+            'mode' => (string) ($bridge['mode'] ?? 'IP_Bridged'),
+            'puerto' => $puerto,
+        ];
+    }
+
+    /**
+     * @return array{wan: string, mode: string, domain: string}
+     */
+    protected function obtenerOCrearWanBridge(int $vlan): array
+    {
         $wans = self::parseWanConexiones($this->get('/html/bbsp/common/wan_list.asp'));
         $bridge = self::wanBridgeVlan($wans, $vlan);
         $wanEstado = 'ya estaba';
         if ($bridge === null) {
             $token = self::tokenDe($this->get('/html/bbsp/wan/wan.asp'));
-            // Un formulario largo deja el CGI sin respuesta. El alta corta, igual que el ajax de la ONU, sí vuelve.
             $this->postSinEspera(
                 '/html/bbsp/wan/addcfg.cgi?GROUP_a_x='.rawurlencode('InternetGatewayDevice.WANDevice.1.WANConnectionDevice')
                 .'&GROUP_a_y='.rawurlencode('GROUP_a_x.WANIPConnection')
@@ -500,13 +549,32 @@ class HuaweiOnuWeb
             $wanEstado = 'creada';
         }
 
-        $this->atarSsid1AlBridge((string) ($bridge['domain'] ?? ''));
-
         return [
             'wan' => $wanEstado,
             'mode' => (string) ($bridge['mode'] ?? 'IP_Bridged'),
             'domain' => (string) ($bridge['domain'] ?? ''),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function payloadSsidAbierto(string $ssid, string $token): array
+    {
+        return [
+            'y.Enable' => '1',
+            'y.SSID' => $ssid,
+            'y.SSIDAdvertisementEnabled' => '1',
+            'y.BeaconType' => 'Basic',
+            'y.BasicAuthenticationMode' => 'None',
+            'y.BasicEncryptionModes' => 'None',
+            'x.X_HW_Token' => $token,
+        ];
+    }
+
+    public static function puertoSsid(int $indice): string
+    {
+        return 'SSID'.$indice;
     }
 
     /**
@@ -565,9 +633,9 @@ class HuaweiOnuWeb
     /**
      * set.cgi con el puerto SSID se queda colgado. complex.cgi ata el SSID y suelta el 2.4 del PPPoE.
      */
-    protected function atarSsid1AlBridge(string $domain): void
+    protected function atarPuertoAlBridge(string $domain, string $puerto): void
     {
-        if ($domain === '') {
+        if ($domain === '' || $puerto === '') {
             return;
         }
         $token = self::tokenDe($this->get('/html/bbsp/wan/wan.asp'));
@@ -575,7 +643,7 @@ class HuaweiOnuWeb
             '/html/bbsp/wan/complex.cgi?y='.rawurlencode($domain)
             .'&RequestFile=html/ipv6/not_find_file.asp',
             [
-                'y.X_HW_BindPhyPortInfo' => 'SSID1',
+                'y.X_HW_BindPhyPortInfo' => $puerto,
                 'x.X_HW_Token' => $token,
             ],
             12

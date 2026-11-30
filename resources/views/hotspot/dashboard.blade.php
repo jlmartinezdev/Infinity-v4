@@ -33,6 +33,7 @@
         'usuarios' => ['Usuarios hotspot', 'Cuentas de cada cliente: usuario por documento, PIN y hasta tres por cliente.'],
         'perfiles' => ['Perfiles hotspot', 'Velocidad y cuota que usa cada cuenta.'],
         'planes' => ['Venta de gigas', 'Planes que se pagan con TPago desde el portal del Wi‑Fi.'],
+        'onus' => ['ONU Wi‑Fi Zone', 'Habilita el segundo SSID y la VLAN 198 en las ONU Huawei, sin cambiar el Wi‑Fi del cliente.'],
     ];
     $tituloPagina = $titulosHotspot[$vista][0] ?? $titulosHotspot['sesiones'][0];
     $subtituloPagina = $titulosHotspot[$vista][1] ?? $titulosHotspot['sesiones'][1];
@@ -596,6 +597,7 @@
                 <a href="{{ $menuHotspot('perfiles') }}" class="hsd-tab {{ $vista === 'perfiles' ? 'is-on' : '' }}" @if($vista === 'perfiles') aria-current="page" @endif>Perfiles</a>
             @endif
             <a href="{{ $menuHotspot('planes') }}" class="hsd-tab {{ $vista === 'planes' ? 'is-on' : '' }}" @if($vista === 'planes') aria-current="page" @endif>Venta de gigas</a>
+            <a href="{{ $menuHotspot('onus') }}" class="hsd-tab {{ $vista === 'onus' ? 'is-on' : '' }}" @if($vista === 'onus') aria-current="page" @endif>ONU Wi‑Fi Zone</a>
         </nav>
         @if($vista === 'sesiones' && $selectedRouter)
             <div class="flex flex-wrap items-center gap-2 pb-2 w-full sm:w-auto">
@@ -671,6 +673,8 @@
         @include('hotspot.paneles.perfiles')
     @elseif($vista === 'planes')
         @include('hotspot.paneles.planes')
+    @elseif($vista === 'onus')
+        @include('hotspot.paneles.onus')
     @elseif($selectedRouter)
         <div id="hotspot-dash-session-host"
             data-copy="Tu sesión se cerró. Entrá de nuevo para seguir las sesiones."

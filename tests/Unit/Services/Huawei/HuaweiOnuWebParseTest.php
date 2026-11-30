@@ -172,6 +172,17 @@ class HuaweiOnuWebParseTest extends TestCase
         $this->assertSame('tok', $payload['x.X_HW_Token']);
     }
 
+    public function test_el_segundo_ssid_queda_abierto_en_ssid2(): void
+    {
+        $payload = HuaweiOnuWeb::payloadSsidAbierto('InterPlus Wi-Fi Zone', 'tok');
+
+        $this->assertSame('1', $payload['y.Enable']);
+        $this->assertSame('InterPlus Wi-Fi Zone', $payload['y.SSID']);
+        $this->assertSame('None', $payload['y.BasicAuthenticationMode']);
+        $this->assertSame('SSID2', HuaweiOnuWeb::puertoSsid(2));
+        $this->assertSame('SSID1', HuaweiOnuWeb::puertoSsid(1));
+    }
+
     /**
      * @param  array<int, string>  $valores
      */

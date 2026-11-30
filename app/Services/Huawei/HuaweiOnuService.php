@@ -66,6 +66,41 @@ class HuaweiOnuService
     }
 
     /**
+     * Enciende el segundo SSID 2.4 y lo ata a la VLAN 198. El Wi‑Fi del cliente (SSID 1 y 5 GHz) queda igual.
+     *
+     * @return array{success: bool, message: string, via?: string, ssid?: string, vlan?: int, wan?: string, puerto?: string}
+     */
+    public function configurarSegundoSsid(Servicio $servicio): array
+    {
+        set_time_limit(90);
+        $host = $this->hostDe($servicio);
+        if ($host === null) {
+            return ['success' => false, 'message' => 'El servicio no tiene IP para conectar a la ONU.'];
+        }
+
+        try {
+            $hecho = $this->webDe($servicio, true)->configurarSegundoSsid(self::HOTSPOT_SSID, self::HOTSPOT_VLAN);
+            $this->marcarHuaweiSiFalta($servicio);
+            $this->marcarPuntoHotspot($servicio);
+            $wanTxt = $hecho['wan'] === 'creada'
+                ? 'WAN bridge VLAN '.self::HOTSPOT_VLAN.' creada'
+                : 'WAN bridge VLAN '.self::HOTSPOT_VLAN.' ya estaba';
+
+            return [
+                'success' => true,
+                'message' => 'Segundo SSID listo: '.$hecho['ssid'].' en '.$hecho['puerto'].'. '.$wanTxt.'. El Wi‑Fi del cliente no se modificó.',
+                'via' => 'web',
+                'ssid' => $hecho['ssid'],
+                'vlan' => self::HOTSPOT_VLAN,
+                'wan' => $hecho['wan'],
+                'puerto' => $hecho['puerto'],
+            ];
+        } catch (Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
      * SSH y, si no responde, Telnet. El shell no tiene comando de WAN.
      *
      * @return array{via: string, ssid: string}

@@ -8,9 +8,11 @@ use App\Models\HotspotPerfil;
 use App\Models\HotspotPlan;
 use App\Models\HotspotVenta;
 use App\Models\MikrotikOperacionPendiente;
+use App\Models\Nodo;
 use App\Models\Router;
 use App\Models\Servicio;
 use App\Models\ServicioHotspot;
+use App\Services\Hotspot\HotspotOnuMasivoService;
 use App\Services\MikroTikService;
 use App\Services\RadiusHotspotSyncService;
 use App\Support\HotspotDuracion;
@@ -75,6 +77,9 @@ class HotspotController extends Controller
         $planesVenta = collect();
         $ventasGigas = collect();
         $planEditar = null;
+        $nodosOnu = collect();
+        $onuMasivo = null;
+        $onuCantidad = null;
 
         if ($vista === 'usuarios') {
             [
@@ -92,6 +97,11 @@ class HotspotController extends Controller
             $ventasGigas = HotspotVenta::query()->with('plan')->orderByDesc('id')->limit(30)->get();
             $planId = (int) $request->query('plan', 0);
             $planEditar = $planId > 0 ? $planesVenta->first(fn (HotspotPlan $plan) => (int) $plan->getKey() === $planId) : null;
+        } elseif ($vista === 'onus') {
+            $nodosOnu = Nodo::query()->orderBy('nombre')->get(['nodo_id', 'nombre']);
+            $onuMasivo = app(HotspotOnuMasivoService::class)->estado();
+            $nodoFiltro = (int) $request->query('nodo_id', 0);
+            $onuCantidad = app(HotspotOnuMasivoService::class)->contar($nodoFiltro > 0 ? $nodoFiltro : null);
         } elseif ($selectedRouter) {
             $consultadoEn = now();
             try {
@@ -263,6 +273,10 @@ class HotspotController extends Controller
             'planesVenta' => $planesVenta,
             'ventasGigas' => $ventasGigas,
             'planEditar' => $planEditar,
+            'nodosOnu' => $nodosOnu,
+            'onuMasivo' => $onuMasivo,
+            'onuCantidad' => $onuCantidad,
+            'nodoOnuId' => (int) $request->query('nodo_id', 0),
         ]);
     }
 
@@ -571,6 +585,19 @@ class HotspotController extends Controller
         ]);
     }
 
+    public function iniciarOnuSsid2(Request $request, HotspotOnuMasivoService $masivo): RedirectResponse
+    {
+        $nodoId = (int) $request->input('nodo_id', 0);
+        $resultado = $masivo->iniciar($nodoId > 0 ? $nodoId : null);
+        $ruta = route('hotspot.dashboard', array_filter([
+            'vista' => 'onus',
+            'nodo_id' => $nodoId > 0 ? $nodoId : null,
+            'router_id' => $request->input('router_id'),
+        ]));
+
+        return redirect()->to($ruta)->with($resultado['ok'] ? 'success' : 'warning', $resultado['message']);
+    }
+
     /**
      * Mapa de servicios marcados como punto hotspot (ONU que emite).
      */
@@ -757,7 +784,7 @@ class HotspotController extends Controller
     private function vistaHotspot(Request $request): string
     {
         $vista = (string) $request->query('vista', 'sesiones');
-        if (! in_array($vista, ['sesiones', 'usuarios', 'perfiles', 'planes'], true)) {
+        if (! in_array($vista, ['sesiones', 'usuarios', 'perfiles', 'planes', 'onus'], true)) {
             $vista = 'sesiones';
         }
         $user = $request->user();

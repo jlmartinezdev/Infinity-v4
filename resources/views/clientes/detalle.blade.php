@@ -678,7 +678,7 @@
                                                     <div class="cd-switch-card__texts">
                                                         <span class="cd-switch-card__title">Punto Hotspot</span>
                                                         <span class="cd-switch-card__sub" data-switch-status="hotspot_{{ $s->servicio_id }}">
-                                                            {{ $s->punto_hotspot ? 'Esta ONU emite hotspot' : 'No emite hotspot' }}
+                                                            {{ $s->punto_hotspot ? 'Marcada como punto hotspot' : 'Solo marca la ficha. No cambia la ONU.' }}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -688,8 +688,8 @@
                                                         name="punto_hotspot"
                                                         data-url="{{ route('servicios.punto-hotspot', $s) }}"
                                                         data-status-id="hotspot_{{ $s->servicio_id }}"
-                                                        data-text-active="Esta ONU emite hotspot"
-                                                        data-text-inactive="No emite hotspot"
+                                                        data-text-active="Marcada como punto hotspot"
+                                                        data-text-inactive="Solo marca la ficha. No cambia la ONU."
                                                         data-badge-selector="[data-badge-hotspot='{{ $s->servicio_id }}']"
                                                         {{ $s->punto_hotspot ? 'checked' : '' }}>
                                                     <span class="cd-toggle__track">
