@@ -79,7 +79,8 @@ class HotspotController extends Controller
         $planEditar = null;
         $nodosOnu = collect();
         $onuMasivo = null;
-        $onuCantidad = null;
+        $onuAptos = [];
+        $onuNoAptos = [];
 
         if ($vista === 'usuarios') {
             [
@@ -99,9 +100,12 @@ class HotspotController extends Controller
             $planEditar = $planId > 0 ? $planesVenta->first(fn (HotspotPlan $plan) => (int) $plan->getKey() === $planId) : null;
         } elseif ($vista === 'onus') {
             $nodosOnu = Nodo::query()->orderBy('descripcion')->get(['nodo_id', 'descripcion']);
-            $onuMasivo = app(HotspotOnuMasivoService::class)->estado();
+            $masivoOnu = app(HotspotOnuMasivoService::class);
+            $onuMasivo = $masivoOnu->estado();
             $nodoFiltro = (int) $request->query('nodo_id', 0);
-            $onuCantidad = app(HotspotOnuMasivoService::class)->contar($nodoFiltro > 0 ? $nodoFiltro : null);
+            $listadoOnu = $masivoOnu->listado($nodoFiltro > 0 ? $nodoFiltro : null);
+            $onuAptos = $listadoOnu['aptos'];
+            $onuNoAptos = $listadoOnu['no_aptos'];
         } elseif ($selectedRouter) {
             $consultadoEn = now();
             try {
@@ -275,7 +279,8 @@ class HotspotController extends Controller
             'planEditar' => $planEditar,
             'nodosOnu' => $nodosOnu,
             'onuMasivo' => $onuMasivo,
-            'onuCantidad' => $onuCantidad,
+            'onuAptos' => $onuAptos,
+            'onuNoAptos' => $onuNoAptos,
             'nodoOnuId' => (int) $request->query('nodo_id', 0),
         ]);
     }
@@ -587,8 +592,9 @@ class HotspotController extends Controller
 
     public function iniciarOnuSsid2(Request $request, HotspotOnuMasivoService $masivo): RedirectResponse
     {
+        $ids = $request->input('servicios', []);
+        $resultado = $masivo->iniciarSeleccion(is_array($ids) ? $ids : []);
         $nodoId = (int) $request->input('nodo_id', 0);
-        $resultado = $masivo->iniciar($nodoId > 0 ? $nodoId : null);
         $ruta = route('hotspot.dashboard', array_filter([
             'vista' => 'onus',
             'nodo_id' => $nodoId > 0 ? $nodoId : null,

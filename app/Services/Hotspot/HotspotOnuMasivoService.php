@@ -14,6 +14,8 @@ class HotspotOnuMasivoService
 {
     public const CACHE = 'hotspot-onu-ssid2';
 
+    public const CACHE_LOTE = 'hotspot-onu-ssid2-lote';
+
     public function __construct(private readonly HuaweiOnuService $huawei) {}
 
     /**
@@ -65,6 +67,86 @@ class HotspotOnuMasivoService
     }
 
     /**
+     * @return array{aptos: list<array<string, mixed>>, no_aptos: list<array<string, mixed>>}
+     */
+    public function listado(?int $nodoId): array
+    {
+        $aptos = [];
+        $noAptos = [];
+        foreach ($this->serviciosFibra($nodoId) as $servicio) {
+            $motivo = $this->motivoNoApto($servicio);
+            if ($motivo === null) {
+                $aptos[] = $this->fila($servicio);
+            } else {
+                $noAptos[] = $this->fila($servicio, $motivo);
+            }
+        }
+        $orden = static fn (array $a, array $b): int => strcasecmp((string) $a['cliente'], (string) $b['cliente']);
+        usort($aptos, $orden);
+        usort($noAptos, $orden);
+
+        return ['aptos' => $aptos, 'no_aptos' => $noAptos];
+    }
+
+    public function motivoNoApto(Servicio $servicio): ?string
+    {
+        if (! HerramientasRedPayload::esFibra($servicio)) {
+            return null;
+        }
+        $motivos = [];
+        if (trim((string) $servicio->ip) === '') {
+            $motivos[] = 'Sin IP de gestión';
+        }
+        if (! CpeInventario::esHuaweiOnu($servicio)) {
+            $onu = trim((string) $servicio->cpe_onu);
+            $motivos[] = $onu === '' ? 'Sin ONU cargada' : 'ONU no es Huawei ('.$onu.')';
+        }
+
+        return $motivos === [] ? null : implode('. ', $motivos);
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return array{ok: bool, message: string}
+     */
+    public function iniciarSeleccion(array $ids): array
+    {
+        if ($this->enCurso()) {
+            return ['ok' => false, 'message' => 'Ya hay una carga de ONU en curso. Esperá a que termine.'];
+        }
+
+        $elegidos = collect($ids)->map(fn ($id) => (int) $id)->filter(fn (int $id) => $id > 0)->unique()->values();
+        if ($elegidos->isEmpty()) {
+            return ['ok' => false, 'message' => 'Marcá al menos una ONU.'];
+        }
+        if ($elegidos->count() > 80) {
+            return ['ok' => false, 'message' => 'Marcá hasta 80 ONU por vez.'];
+        }
+
+        $aptos = $this->ids(null)->flip();
+        $validos = $elegidos->filter(fn (int $id) => $aptos->has($id))->values();
+        if ($validos->isEmpty()) {
+            return ['ok' => false, 'message' => 'Las ONU marcadas no están aptas.'];
+        }
+
+        Cache::put(self::CACHE_LOTE, $validos->all(), now()->addDay());
+        $this->guardar([
+            'estado' => 'corriendo',
+            'total' => $validos->count(),
+            'hechos' => 0,
+            'ok' => 0,
+            'fallos' => 0,
+            'nodo' => 'Selección del panel',
+            'ultimo' => 'Por empezar',
+            'actualizado' => now()->toDateTimeString(),
+            'resultados' => [],
+        ]);
+        $this->lanzar([PHP_BINARY, base_path('artisan'), 'hotspot:onu-ssid2', '--lote']);
+
+        return ['ok' => true, 'message' => 'Empezó la carga de '.$validos->count().' ONU marcadas.'];
+    }
+
+    /**
      * @return array{ok: bool, message: string}
      */
     public function iniciar(?int $nodoId): array
@@ -103,10 +185,19 @@ class HotspotOnuMasivoService
         return ['ok' => true, 'message' => 'Empezó la carga de '.$total.' ONU. El segundo SSID queda en InterPlus Wi-Fi Zone, VLAN 198.'];
     }
 
-    public function ejecutar(?int $nodoId, ?int $limite = null): void
+    public function ejecutarLote(): void
     {
-        $ids = $this->ids($nodoId);
-        if ($limite !== null && $limite > 0) {
+        $ids = collect(Cache::get(self::CACHE_LOTE, []))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->values();
+        $this->ejecutar(null, null, $ids, 'Selección del panel');
+    }
+
+    public function ejecutar(?int $nodoId, ?int $limite = null, ?\Illuminate\Support\Collection $idsFijos = null, ?string $etiquetaAlcance = null): void
+    {
+        $ids = $idsFijos ?? $this->ids($nodoId);
+        if ($idsFijos === null && $limite !== null && $limite > 0) {
             $ids = $ids->take($limite);
         }
         $nodo = $nodoId ? Nodo::query()->find($nodoId) : null;
@@ -116,9 +207,10 @@ class HotspotOnuMasivoService
             'hechos' => 0,
             'ok' => 0,
             'fallos' => 0,
-            'nodo' => $nodo?->descripcion ?? 'Todos los nodos',
+            'nodo' => $etiquetaAlcance ?? ($nodo?->descripcion ?? 'Todos los nodos'),
             'ultimo' => '',
             'actualizado' => now()->toDateTimeString(),
+            'resultados' => [],
         ];
         $this->guardar($estado);
 
@@ -132,13 +224,21 @@ class HotspotOnuMasivoService
                 $resultado = $this->huawei->configurarSegundoSsid($servicio);
                 $cliente = trim((string) ($servicio->cliente?->nombre ?? ''));
                 $etiqueta = trim($cliente.' '.$etiqueta);
-                if (! empty($resultado['success'])) {
+                $mensaje = (string) ($resultado['message'] ?? '');
+                $bien = ! empty($resultado['success']);
+                if ($bien) {
                     $estado['ok']++;
                     $estado['ultimo'] = $etiqueta.' listo';
                 } else {
                     $estado['fallos']++;
-                    $estado['ultimo'] = $etiqueta.': '.($resultado['message'] ?? 'falló');
+                    $estado['ultimo'] = $etiqueta.': '.($mensaje !== '' ? $mensaje : 'falló');
                 }
+                $estado['resultados'][] = [
+                    'servicio_id' => (int) $servicio->servicio_id,
+                    'cliente' => $etiqueta,
+                    'ok' => $bien,
+                    'mensaje' => $mensaje,
+                ];
             }
             $estado['hechos']++;
             $estado['actualizado'] = now()->toDateTimeString();
@@ -193,6 +293,44 @@ class HotspotOnuMasivoService
             'nodo' => '',
             'ultimo' => '',
             'actualizado' => '',
+            'resultados' => [],
+        ];
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Servicio>
+     */
+    protected function serviciosFibra(?int $nodoId): \Illuminate\Support\Collection
+    {
+        $query = Servicio::query()
+            ->with(['cliente', 'pool.router.nodo', 'plan.tipoTecnologia', 'cajaNapPuertoActivo'])
+            ->where('estado', Servicio::ESTADO_ACTIVO);
+        if ($nodoId) {
+            $query->whereHas('pool.router', fn ($router) => $router->where('nodo_id', $nodoId));
+        }
+
+        return $query->orderBy('servicio_id')->get()
+            ->filter(fn (Servicio $servicio) => HerramientasRedPayload::esFibra($servicio))
+            ->values();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function fila(Servicio $servicio, ?string $motivo = null): array
+    {
+        $cliente = $servicio->cliente;
+        $nombre = trim(((string) ($cliente->nombre ?? '')).' '.((string) ($cliente->apellido ?? '')));
+
+        return [
+            'servicio_id' => (int) $servicio->servicio_id,
+            'cliente_id' => $servicio->cliente_id ? (int) $servicio->cliente_id : null,
+            'cliente' => $nombre !== '' ? $nombre : 'Servicio #'.$servicio->servicio_id,
+            'ip' => trim((string) $servicio->ip),
+            'onu' => trim((string) $servicio->cpe_onu),
+            'nodo' => (string) ($servicio->pool?->router?->nodo?->descripcion ?? ''),
+            'marcada' => (bool) $servicio->punto_hotspot,
+            'motivo' => $motivo,
         ];
     }
 }
