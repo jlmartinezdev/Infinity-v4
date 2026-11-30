@@ -98,7 +98,7 @@ class HotspotController extends Controller
             $planId = (int) $request->query('plan', 0);
             $planEditar = $planId > 0 ? $planesVenta->first(fn (HotspotPlan $plan) => (int) $plan->getKey() === $planId) : null;
         } elseif ($vista === 'onus') {
-            $nodosOnu = Nodo::query()->orderBy('nombre')->get(['nodo_id', 'nombre']);
+            $nodosOnu = Nodo::query()->orderBy('descripcion')->get(['nodo_id', 'descripcion']);
             $onuMasivo = app(HotspotOnuMasivoService::class)->estado();
             $nodoFiltro = (int) $request->query('nodo_id', 0);
             $onuCantidad = app(HotspotOnuMasivoService::class)->contar($nodoFiltro > 0 ? $nodoFiltro : null);

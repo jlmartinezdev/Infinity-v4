@@ -89,7 +89,7 @@ class HotspotOnuMasivoService
             'hechos' => 0,
             'ok' => 0,
             'fallos' => 0,
-            'nodo' => $nodo?->nombre ?? 'Todos los nodos',
+            'nodo' => $nodo?->descripcion ?? 'Todos los nodos',
             'ultimo' => 'Por empezar',
             'actualizado' => now()->toDateTimeString(),
         ]);
@@ -116,7 +116,7 @@ class HotspotOnuMasivoService
             'hechos' => 0,
             'ok' => 0,
             'fallos' => 0,
-            'nodo' => $nodo?->nombre ?? 'Todos los nodos',
+            'nodo' => $nodo?->descripcion ?? 'Todos los nodos',
             'ultimo' => '',
             'actualizado' => now()->toDateTimeString(),
         ];

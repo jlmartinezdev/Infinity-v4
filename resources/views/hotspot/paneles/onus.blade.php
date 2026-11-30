@@ -27,7 +27,7 @@
             <select name="nodo_id" class="mt-1 block rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
                 <option value="">Todos los nodos</option>
                 @foreach($nodosOnu as $nodo)
-                    <option value="{{ $nodo->nodo_id }}" @selected($nodoOnuId === (int) $nodo->nodo_id)>{{ $nodo->nombre }}</option>
+                    <option value="{{ $nodo->nodo_id }}" @selected($nodoOnuId === (int) $nodo->nodo_id)>{{ $nodo->descripcion }}</option>
                 @endforeach
             </select>
         </label>
