@@ -225,6 +225,17 @@ class HotspotPortalDeployService
         if (! is_array($hosts)) {
             $hosts = [];
         }
+        foreach ([
+            'www.tpago.com.py',
+            'tpago.com.py',
+            '*.tpago.com.py',
+            'comercios.bancard.com.py',
+            'vpos.infonet.com.py',
+            'interplus.com.py',
+            'www.interplus.com.py',
+        ] as $imprescindible) {
+            $hosts[] = $imprescindible;
+        }
         $api = parse_url((string) config('hotspot.venta_api_url'), PHP_URL_HOST);
         if (is_string($api) && $api !== '') {
             $hosts[] = $api;

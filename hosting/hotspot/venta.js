@@ -2,6 +2,9 @@
   var cfg = window.INTERPLUS_VENTA || {};
   var api = String(cfg.api || "").replace(/\/$/, "");
   var clave = "hotspot_venta_token";
+  var claveDesde = "hotspot_venta_desde";
+  var claveEspera = "hotspot_venta_esperando";
+  var VIGENCIA_MS = 20 * 60 * 1000;
   var cajaPlanes = document.getElementById("planes");
   var cajaCatalogo = document.getElementById("catalogo");
   var cajaEstado = document.getElementById("estado");
@@ -40,11 +43,36 @@
   }
 
   function guardarToken(token) {
-    try { localStorage.setItem(clave, token); } catch (e) {}
+    try {
+      localStorage.setItem(clave, token);
+      localStorage.setItem(claveDesde, String(Date.now()));
+    } catch (e) {}
   }
 
   function olvidarToken() {
-    try { localStorage.removeItem(clave); } catch (e) {}
+    try {
+      localStorage.removeItem(clave);
+      localStorage.removeItem(claveDesde);
+      sessionStorage.removeItem(claveEspera);
+    } catch (e) {}
+  }
+
+  function marcarEsperaDePago() {
+    try { sessionStorage.setItem(claveEspera, "1"); } catch (e) {}
+  }
+
+  function tokenReciente() {
+    var desde = 0;
+    try { desde = Number(localStorage.getItem(claveDesde)) || 0; } catch (e) { desde = 0; }
+    return desde > 0 && Date.now() - desde < VIGENCIA_MS;
+  }
+
+  function volvioDelPago() {
+    if (parametro("token")) return true;
+    var marca = false;
+    try { marca = sessionStorage.getItem(claveEspera) === "1"; } catch (e) { marca = false; }
+    if (!marca || !tokenReciente()) return false;
+    return true;
   }
 
   function guaranies(monto) {
@@ -286,6 +314,7 @@
     var otra = el("button", "boton secundario", "Comprar más gigas");
     otra.type = "button";
     otra.addEventListener("click", function () {
+      olvidarToken();
       cajaCred.hidden = true;
       mostrarCatalogo(true);
       cajaCatalogo.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -295,7 +324,7 @@
 
   // ---------- consulta del estado ----------
 
-  function consultar(token, alTerminar) {
+  function consultar(token, alTerminar, mostrarEspera) {
     fetch(api + "/api/hotspot/ventas/" + encodeURIComponent(token), {
       cache: "no-store",
       headers: { "Accept": "application/json" }
@@ -309,12 +338,15 @@
         if (data.estado === "pagado" && data.username) {
           mostrarCredenciales(data);
         } else if (data.estado === "pendiente") {
-          if (sondeo) pintarEspera(data.checkout_url);
+          if (mostrarEspera) pintarEspera(data.checkout_url || "");
           if (alTerminar) alTerminar(data);
         } else if (data.estado === "no-existe") {
-          volverAlCatalogo();
-        } else {
+          if (mostrarEspera) volverAlCatalogo();
+          else olvidarToken();
+        } else if (mostrarEspera) {
           volverAlCatalogo("El pago no se confirmó. Podés elegir un plan de nuevo.", true);
+        } else {
+          olvidarToken();
         }
       })
       .catch(function () {});
@@ -335,14 +367,15 @@
         pintarEspera(ultimoCheckout, true);
         return;
       }
-      consultar(token, anotar);
+      consultar(token, anotar, true);
     }, 4000);
-    consultar(token, anotar);
+    consultar(token, anotar, true);
   }
 
   // ---------- compra ----------
 
   function comprar(plan, boton) {
+    pararSondeo();
     if (!api) {
       mostrarEstado("Falta la dirección de Infinity en config.js.", true);
       return;
@@ -373,6 +406,7 @@
           return;
         }
         guardarToken(res.data.token);
+        marcarEsperaDePago();
         window.location.href = res.data.checkout_url;
       })
       .catch(function () {
@@ -382,10 +416,24 @@
 
   // ---------- inicio ----------
 
-  var token = leerToken();
-  if (token) {
-    guardarToken(token);
+  var tokenUrl = parametro("token");
+  var token = tokenUrl || leerToken();
+  if (token && (tokenUrl || volvioDelPago())) {
+    if (tokenUrl) guardarToken(tokenUrl);
     seguir(token);
+  } else if (token) {
+    var vistos = 0;
+    var mirar = function () {
+      consultar(token, function (data) {
+        if (!data || data.estado !== "pendiente" || leerToken() !== token) return;
+        vistos += 1;
+        if (vistos < 8) return;
+        pararSondeo();
+        if (leerToken() === token) olvidarToken();
+      }, false);
+    };
+    mirar();
+    sondeo = setInterval(mirar, 4000);
   }
   cargarPlanes();
 })();

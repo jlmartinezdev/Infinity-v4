@@ -695,6 +695,7 @@
     // ========================================
     const MAX_INTENTOS = 5;
     const TIEMPO_BLOQUEO_MS = 30 * 60 * 1000; // 30 minutos
+    const INTENTOS_OLVIDO_MS = 15 * 60 * 1000; // un rato después, el aviso no vuelve a salir
     const STORAGE_KEY = 'hotspot_intentos';
     const TRIAL_STORAGE_KEY = 'hotspot_trial_limit';
     const TRIAL_RESET_HOURS = 72; // 3 días = 72 horas
@@ -708,9 +709,31 @@
     function getIntentosData() {
       const data = localStorage.getItem(STORAGE_KEY);
       if (!data) {
-        return { intentos: 0, bloqueado_hasta: null, ultimo_usuario: null };
+        return { intentos: 0, bloqueado_hasta: null, ultimo_usuario: null, ultimo_en: null };
       }
-      return JSON.parse(data);
+      try {
+        const parsed = JSON.parse(data);
+        return parsed && typeof parsed === 'object'
+          ? parsed
+          : { intentos: 0, bloqueado_hasta: null, ultimo_usuario: null, ultimo_en: null };
+      } catch (e) {
+        return { intentos: 0, bloqueado_hasta: null, ultimo_usuario: null, ultimo_en: null };
+      }
+    }
+
+    function intentosVigentes() {
+      const data = getIntentosData();
+      if (!data.intentos) {
+        return data;
+      }
+      if (data.bloqueado_hasta && Date.now() < data.bloqueado_hasta) {
+        return data;
+      }
+      if (!data.ultimo_en || Date.now() - data.ultimo_en > INTENTOS_OLVIDO_MS) {
+        resetearIntentos();
+        return { intentos: 0, bloqueado_hasta: null, ultimo_usuario: null, ultimo_en: null };
+      }
+      return data;
     }
 
     function saveIntentosData(data) {
@@ -721,6 +744,7 @@
       const data = getIntentosData();
       data.intentos = (data.ultimo_usuario === usuario) ? data.intentos + 1 : 1;
       data.ultimo_usuario = usuario;
+      data.ultimo_en = Date.now();
 
       if (data.intentos >= MAX_INTENTOS) {
         data.bloqueado_hasta = Date.now() + TIEMPO_BLOQUEO_MS;
@@ -859,7 +883,11 @@
     }
 
     function mostrarAdvertenciaIntentos() {
-      const data = getIntentosData();
+      if (document.querySelector('.already-box')) {
+        ocultarAdvertenciaIntentos();
+        return;
+      }
+      const data = intentosVigentes();
       const restantes = MAX_INTENTOS - data.intentos;
       
       if (restantes <= 3 && restantes > 0) {
@@ -1380,7 +1408,7 @@
       }
 
       // Mostrar advertencia si hay intentos previos
-      const data = getIntentosData();
+      const data = intentosVigentes();
       if (data.intentos > 0 && data.intentos < MAX_INTENTOS) {
         mostrarAdvertenciaIntentos();
       }

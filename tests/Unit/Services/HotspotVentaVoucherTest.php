@@ -45,6 +45,7 @@ class HotspotVentaVoucherTest extends TestCase
         $hosts = HotspotPortalDeployService::hostsJardinVenta();
 
         $this->assertContains('comercios.bancard.com.py', $hosts);
+        $this->assertContains('www.tpago.com.py', $hosts);
         $this->assertNotContains('127.0.0.1', $hosts);
 
         config(['hotspot.venta_api_url' => 'https://clientes.interplus.com.py']);
