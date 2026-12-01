@@ -57,7 +57,7 @@ class AnalisisCobranzasCicloService
     {
         $creada = DB::table('factura_internas')->max('created_at');
         $porFactura = $creada
-            ? Carbon::parse($creada)->addMonthNoOverflow()->startOfMonth()
+            ? CobrosMesVentana::mesCicloDeFactura(Carbon::parse($creada))
             : now()->startOfMonth();
         $actual = now()->startOfMonth();
 
@@ -104,8 +104,7 @@ class AnalisisCobranzasCicloService
      */
     private function normales(Carbon $desde, Carbon $hasta, array $ciclos): array
     {
-        $inicio = $desde->copy()->subMonthNoOverflow()->startOfMonth();
-        $fin = $hasta->copy()->subMonthNoOverflow()->endOfMonth();
+        $cicloSql = CobrosMesVentana::sqlMesCiclo('fi.created_at');
         $notas = $this->subNotas();
         $aplicado = $this->subAplicado();
 
@@ -115,8 +114,11 @@ class AnalisisCobranzasCicloService
                     $q->whereNull('fi.tipo_factura')
                         ->orWhere('fi.tipo_factura', '!=', FacturaInterna::TIPO_SERVICIO_ESPECIAL);
                 })
-                ->whereBetween('fi.created_at', [$inicio, $fin])
-                ->selectRaw("DATE_FORMAT(DATE_ADD(fi.created_at, INTERVAL 1 MONTH), '%Y-%m-01') as ciclo")
+                ->whereRaw("{$cicloSql} >= ? AND {$cicloSql} <= ?", [
+                    $desde->copy()->startOfMonth()->toDateString(),
+                    $hasta->copy()->startOfMonth()->toDateString(),
+                ])
+                ->selectRaw("{$cicloSql} as ciclo")
                 ->selectRaw('fi.total as facturado')
                 ->selectRaw('COALESCE(nc.notas, 0) as notas')
                 ->selectRaw('COALESCE(ap.aplicado, 0) as aplicado')

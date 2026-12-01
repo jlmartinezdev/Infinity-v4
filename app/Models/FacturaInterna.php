@@ -181,6 +181,16 @@ class FacturaInterna extends Model
 
     public function getSaldoPendienteAttribute(): float
     {
+        if ($this->estado === 'pagada') {
+            return 0.0;
+        }
+
+        return $this->saldoContable();
+    }
+
+    /** Saldo según total, cobros y notas, aunque la factura ya esté marcada pagada. */
+    public function saldoContable(): float
+    {
         return max(0, (float) $this->total - $this->monto_pagado - $this->monto_notas_credito);
     }
 
@@ -196,12 +206,18 @@ class FacturaInterna extends Model
         return '(SELECT COALESCE(SUM(monto),0) FROM factura_interna_notas_credito WHERE factura_interna_id = factura_internas.id)';
     }
 
-    /** Saldo pendiente en SQL (total − cobrado − notas de crédito, mínimo 0). */
-    public static function sqlSaldoPendienteExpr(): string
+    /** Saldo según total, cobros y notas, sin mirar el estado. */
+    public static function sqlSaldoContableExpr(): string
     {
         $cobrado = 'LEAST(factura_internas.total, '.self::sqlSumCobros().')';
 
         return 'GREATEST(factura_internas.total - '.$cobrado.' - '.self::sqlSumNotasCredito().', 0)';
+    }
+
+    /** Saldo pendiente en SQL. Una factura pagada no debe. */
+    public static function sqlSaldoPendienteExpr(): string
+    {
+        return "CASE WHEN factura_internas.estado = 'pagada' THEN 0 ELSE ".self::sqlSaldoContableExpr().' END';
     }
 
     /**

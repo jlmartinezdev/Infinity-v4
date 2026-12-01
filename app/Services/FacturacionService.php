@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Cliente;
 use App\Models\Cobro;
+use App\Models\CobroResumen;
 use App\Models\Factura;
 use App\Models\FacturacionParametro;
 use App\Models\FacturaDetalle;
@@ -17,6 +18,7 @@ use App\Models\PromesaPago;
 use App\Models\Servicio;
 use App\Models\Ticket;
 use App\Models\TicketAsunto;
+use App\Support\CobrosMesVentana;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -353,8 +355,9 @@ class FacturacionService
                 ]);
             }
             $this->aplicarCanjesLoyaltyEnEmision($factura, $subtotal, $totalImpuestos, $total, $impuestoExento?->id);
-            $this->aplicarSaldoAFavorEnFactura($factura, $servicios, $subtotal, $totalImpuestos, $total, $impuestoExento);
-            $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total);
+            $aplicadoSaldo = $this->aplicarSaldoAFavorEnFactura($factura, $servicios, $subtotal, $totalImpuestos, $total, $impuestoExento);
+            $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total, $aplicadoSaldo >= $total - 0.009);
+            $this->imputarCobrosLibresAFactura($factura, $aplicadoSaldo);
 
             return $factura->fresh(['detalles', 'cliente']);
         });
@@ -520,8 +523,9 @@ class FacturacionService
                 }
 
                 $this->aplicarCanjesLoyaltyEnEmision($factura, $subtotal, $totalImpuestos, $total, $impuestoExento?->id);
-                $this->aplicarSaldoAFavorEnFactura($factura, $serviciosCliente, $subtotal, $totalImpuestos, $total, $impuestoExento);
-                $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total);
+                $aplicadoSaldo = $this->aplicarSaldoAFavorEnFactura($factura, $serviciosCliente, $subtotal, $totalImpuestos, $total, $impuestoExento);
+                $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total, $aplicadoSaldo >= $total - 0.009);
+                $this->imputarCobrosLibresAFactura($factura, $aplicadoSaldo);
 
                 return $factura->fresh(['detalles', 'cliente']);
             });
@@ -772,14 +776,15 @@ class FacturacionService
     }
 
     /**
-     * Aplica el saldo a favor del cliente a la factura: línea de descuento y descuento en servicios.
-     * Usa saldo de todos los servicios del cliente (prioriza los de la factura).
-     * Modifica $subtotal, $totalImpuestos y $total por referencia.
+     * Consume saldo a favor del cliente sin bajar el total de la factura.
+     * El monto del mes queda igual. Si alcanza a cubrirla, el llamador la marca pagada.
+     * Devuelve el monto de saldo consumido.
      */
-    private function aplicarSaldoAFavorEnFactura(FacturaInterna $factura, $servicios, float &$subtotal, float &$totalImpuestos, float &$total, ?Impuesto $impuestoExento): void
+    private function aplicarSaldoAFavorEnFactura(FacturaInterna $factura, $servicios, float &$subtotal, float &$totalImpuestos, float &$total, ?Impuesto $impuestoExento): float
     {
+        unset($subtotal, $totalImpuestos, $impuestoExento);
         if ($total <= 0) {
-            return;
+            return 0.0;
         }
 
         $idsEnFactura = collect($servicios)->pluck('servicio_id')->filter()->flip();
@@ -794,43 +799,14 @@ class FacturacionService
 
         $saldoFavorTotal = round((float) $serviciosConSaldo->sum(fn (Servicio $s) => (float) ($s->saldo_a_favor ?? 0)), 2);
         if ($saldoFavorTotal <= 0) {
-            return;
+            return 0.0;
         }
 
         $montoAplicar = min($saldoFavorTotal, $total);
         $montoAplicar = round($montoAplicar, 2);
         if ($montoAplicar <= 0) {
-            return;
+            return 0.0;
         }
-
-        $descuentoSubtotal = $subtotal;
-        $descuentoImpuesto = $totalImpuestos;
-        if ($montoAplicar < $total - 0.009) {
-            $ratio = $montoAplicar / $total;
-            $descuentoSubtotal = round($subtotal * $ratio, 2);
-            $descuentoImpuesto = round($totalImpuestos * $ratio, 2);
-            $ajuste = round($montoAplicar - ($descuentoSubtotal + $descuentoImpuesto), 2);
-            if (abs($ajuste) >= 0.01) {
-                $descuentoImpuesto = round($descuentoImpuesto + $ajuste, 2);
-            }
-        }
-
-        FacturaInternaDetalle::create([
-            'factura_interna_id' => $factura->id,
-            'impuesto_id' => $impuestoExento?->id,
-            'servicio_id' => null,
-            'descripcion' => 'Saldo a favor aplicado',
-            'cantidad' => 1,
-            'precio_unitario' => -$montoAplicar,
-            'subtotal' => -$descuentoSubtotal,
-            'porcentaje_impuesto' => 0,
-            'monto_impuesto' => -$descuentoImpuesto,
-            'total' => -$montoAplicar,
-        ]);
-
-        $subtotal = max(0, round($subtotal - $descuentoSubtotal, 2));
-        $totalImpuestos = max(0, round($totalImpuestos - $descuentoImpuesto, 2));
-        $total = max(0, round($total - $montoAplicar, 2));
 
         $restante = $montoAplicar;
         foreach ($serviciosConSaldo as $servicio) {
@@ -846,11 +822,10 @@ class FacturacionService
             Servicio::where('servicio_id', $servicio->servicio_id)->decrement('saldo_a_favor', $aDeducir);
             $restante -= $aDeducir;
         }
+
+        return $montoAplicar;
     }
 
-    /**
-     * Persiste totales tras aplicar saldo a favor; si el total queda en cero, marca la factura cobrada.
-     */
     private function aplicarCanjesLoyaltyEnEmision(
         FacturaInterna $factura,
         float &$subtotal,
@@ -867,9 +842,12 @@ class FacturacionService
         );
     }
 
-    private function finalizarTotalesTrasSaldoFavor(FacturaInterna $factura, float $subtotal, float $totalImpuestos, float $total): void
+    /**
+     * Persiste el monto del mes. Si el saldo a favor lo cubre, la factura queda pagada.
+     */
+    private function finalizarTotalesTrasSaldoFavor(FacturaInterna $factura, float $subtotal, float $totalImpuestos, float $total, bool $cubiertaPorSaldo = false): void
     {
-        $pagada = $total <= 0.009;
+        $pagada = $cubiertaPorSaldo || $total <= 0.009;
         $updates = [
             'subtotal' => $subtotal,
             'total_impuestos' => $totalImpuestos,
@@ -877,6 +855,9 @@ class FacturacionService
         ];
         if ($pagada) {
             $updates['estado'] = 'pagada';
+            if (! $factura->fecha_pago) {
+                $updates['fecha_pago'] = now()->toDateString();
+            }
         }
 
         $factura->update($updates);
@@ -884,8 +865,170 @@ class FacturacionService
     }
 
     /**
-     * Aplica saldo a favor del cliente a una factura interna ya emitida/pendiente.
-     * Crea línea «Saldo a favor aplicado», descuenta servicios y marca pagada si corresponde.
+     * Aplica cobros todavía libres del cliente a la factura, sin crear un recibo nuevo.
+     *
+     * @return list<int> Cobros que recibieron un importe.
+     */
+    private function imputarCobrosLibresAFactura(FacturaInterna $factura, float $monto): array
+    {
+        if ($monto <= 0.009) {
+            return [];
+        }
+
+        $cobros = Cobro::query()
+            ->where('cliente_id', $factura->cliente_id)
+            ->orderBy('fecha_pago')
+            ->orderBy('id')
+            ->get();
+
+        $falta = round($monto, 2);
+        $tocados = [];
+
+        foreach ($cobros as $cobro) {
+            if ($falta <= 0.009) {
+                break;
+            }
+
+            $ya = round((float) DB::table('cobro_factura_interna')->where('cobro_id', $cobro->id)->sum('monto'), 2);
+            if ($ya <= 0.009 && $cobro->factura_interna_id) {
+                continue;
+            }
+
+            $libre = round((float) $cobro->monto - $ya, 2);
+            if ($libre <= 0.009) {
+                continue;
+            }
+
+            $toma = round(min($libre, $falta), 2);
+            $existe = DB::table('cobro_factura_interna')
+                ->where('cobro_id', $cobro->id)
+                ->where('factura_interna_id', $factura->id)
+                ->first();
+
+            if ($existe) {
+                DB::table('cobro_factura_interna')
+                    ->where('id', $existe->id)
+                    ->update([
+                        'monto' => round((float) $existe->monto + $toma, 2),
+                        'updated_at' => now(),
+                    ]);
+            } else {
+                DB::table('cobro_factura_interna')->insert([
+                    'cobro_id' => $cobro->id,
+                    'factura_interna_id' => $factura->id,
+                    'monto' => $toma,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            if (! $cobro->factura_interna_id) {
+                $cobro->update(['factura_interna_id' => $factura->id]);
+            }
+
+            $falta = round($falta - $toma, 2);
+            $tocados[] = (int) $cobro->id;
+        }
+
+        return $tocados;
+    }
+
+    /**
+     * Las facturas que el saldo a favor dejó en 0 vuelven al monto del mes y quedan pagadas.
+     *
+     * @return array{facturas: int, monto: float}
+     */
+    public function corregirFacturasSaldoFavorEnCero(): array
+    {
+        $ids = DB::table('factura_internas as fi')
+            ->join('factura_interna_detalles as d', 'd.factura_interna_id', '=', 'fi.id')
+            ->where('d.descripcion', 'Saldo a favor aplicado')
+            ->where('fi.total', '<=', 0.009)
+            ->whereNotIn('fi.estado', ['anulada', 'cancelada'])
+            ->distinct()
+            ->orderBy('fi.id')
+            ->pluck('fi.id');
+
+        $corregidas = 0;
+        $monto = 0.0;
+        $cobroIds = [];
+        $porMes = [];
+
+        DB::transaction(function () use ($ids, &$corregidas, &$monto, &$cobroIds, &$porMes) {
+            foreach ($ids as $id) {
+                $factura = FacturaInterna::query()->lockForUpdate()->find($id);
+                if (! $factura || (float) $factura->total > 0.009 || in_array($factura->estado, ['anulada', 'cancelada'], true)) {
+                    continue;
+                }
+
+                $lineas = FacturaInternaDetalle::query()
+                    ->where('factura_interna_id', $factura->id)
+                    ->get();
+                $saldo = $lineas->filter(fn (FacturaInternaDetalle $d) => $d->descripcion === 'Saldo a favor aplicado');
+                $resto = $lineas->reject(fn (FacturaInternaDetalle $d) => $d->descripcion === 'Saldo a favor aplicado');
+                $bruto = round((float) $resto->sum(fn (FacturaInternaDetalle $d) => (float) $d->total), 2);
+                if ($saldo->isEmpty() || $bruto <= 0.009) {
+                    continue;
+                }
+
+                FacturaInternaDetalle::query()->whereIn('id', $saldo->pluck('id'))->delete();
+
+                $factura->update([
+                    'subtotal' => round((float) $resto->sum(fn (FacturaInternaDetalle $d) => (float) $d->subtotal), 2),
+                    'total_impuestos' => round((float) $resto->sum(fn (FacturaInternaDetalle $d) => (float) $d->monto_impuesto), 2),
+                    'total' => $bruto,
+                    'estado' => 'pagada',
+                    'fecha_pago' => $factura->fecha_pago ?? ($factura->fecha_emision ?? now()->toDateString()),
+                ]);
+
+                $cobroIds = array_merge($cobroIds, $this->imputarCobrosLibresAFactura($factura, $bruto));
+                $this->actualizarEstadoPagoServiciosDeFacturaInterna($factura->id, 'pagado');
+
+                $mes = CobrosMesVentana::mesCicloDeFactura(Carbon::parse($factura->created_at))->toDateString();
+                $porMes[$mes] = round(($porMes[$mes] ?? 0) + $bruto, 2);
+                $monto = round($monto + $bruto, 2);
+                $corregidas++;
+            }
+
+            foreach ($porMes as $mes => $suma) {
+                $resumen = CobroResumen::query()->firstOrCreate(
+                    ['mes' => $mes],
+                    [
+                        'total_facturado' => 0,
+                        'total_pendiente' => 0,
+                        'total_cobrado' => 0,
+                        'pago_adelantado' => 0,
+                        'pago_atrasado' => 0,
+                    ]
+                );
+                $resumen->update([
+                    'total_facturado' => round((float) $resumen->total_facturado + $suma, 2),
+                ]);
+            }
+        });
+
+        $fechas = Cobro::query()->whereIn('id', array_unique($cobroIds))->pluck('fecha_pago');
+        $mesesCobro = [];
+        foreach ($fechas as $fecha) {
+            foreach (CobrosMesVentana::mesesVentanaDeFechaPago(Carbon::parse($fecha)) as $mes) {
+                $mesesCobro[$mes] = true;
+            }
+        }
+        foreach (array_keys($porMes) as $mes) {
+            $mesesCobro[$mes] = true;
+        }
+
+        $resumen = app(CobrosResumenService::class);
+        foreach (array_keys($mesesCobro) as $mes) {
+            $resumen->escribirTotalCobrado(Carbon::parse($mes));
+        }
+
+        return ['facturas' => $corregidas, 'monto' => $monto];
+    }
+
+    /**
+     * Aplica saldo a favor a una factura ya emitida, sin bajar el monto del mes.
+     * Si el saldo cubre lo que debe, queda pagada.
      *
      * @return array{monto_aplicado: float, saldo_pendiente: float, pagada: bool, avisos: list<string>}
      *
@@ -924,43 +1067,9 @@ class FacturacionService
             throw new \InvalidArgumentException('No hay monto aplicable.');
         }
 
-        $impuestoExento = Impuesto::where('codigo', 'EXENTO')->first() ?? Impuesto::first();
         $avisos = [];
 
-        DB::transaction(function () use ($factura, $serviciosConSaldo, $montoAplicar, $impuestoExento) {
-            $subtotal = round((float) $factura->subtotal, 2);
-            $totalImpuestos = round((float) $factura->total_impuestos, 2);
-            $total = round((float) $factura->total, 2);
-
-            $descuentoSubtotal = $subtotal;
-            $descuentoImpuesto = $totalImpuestos;
-            if ($total > 0.009 && $montoAplicar < $total - 0.009) {
-                $ratio = $montoAplicar / $total;
-                $descuentoSubtotal = round($subtotal * $ratio, 2);
-                $descuentoImpuesto = round($totalImpuestos * $ratio, 2);
-                $ajuste = round($montoAplicar - ($descuentoSubtotal + $descuentoImpuesto), 2);
-                if (abs($ajuste) >= 0.01) {
-                    $descuentoImpuesto = round($descuentoImpuesto + $ajuste, 2);
-                }
-            }
-
-            FacturaInternaDetalle::create([
-                'factura_interna_id' => $factura->id,
-                'impuesto_id' => $impuestoExento?->id,
-                'servicio_id' => null,
-                'descripcion' => 'Saldo a favor aplicado',
-                'cantidad' => 1,
-                'precio_unitario' => -$montoAplicar,
-                'subtotal' => -$descuentoSubtotal,
-                'porcentaje_impuesto' => 0,
-                'monto_impuesto' => -$descuentoImpuesto,
-                'total' => -$montoAplicar,
-            ]);
-
-            $subtotal = max(0, round($subtotal - $descuentoSubtotal, 2));
-            $totalImpuestos = max(0, round($totalImpuestos - $descuentoImpuesto, 2));
-            $total = max(0, round($total - $montoAplicar, 2));
-
+        DB::transaction(function () use ($factura, $serviciosConSaldo, $montoAplicar, $saldoPendiente) {
             $restante = $montoAplicar;
             foreach ($serviciosConSaldo as $servicio) {
                 if ($restante <= 0.009) {
@@ -975,16 +1084,10 @@ class FacturacionService
                 $restante = round($restante - $aDeducir, 2);
             }
 
+            $this->imputarCobrosLibresAFactura($factura, $montoAplicar);
             PromesaPago::where('factura_interna_id', $factura->id)->delete();
 
-            $factura->update([
-                'subtotal' => $subtotal,
-                'total_impuestos' => $totalImpuestos,
-                'total' => $total,
-            ]);
-            $factura->refresh();
-
-            if ($factura->saldo_pendiente <= 0.009) {
+            if ($montoAplicar >= $saldoPendiente - 0.009) {
                 $factura->update([
                     'estado' => 'pagada',
                     'fecha_pago' => $factura->fecha_pago ?? now()->toDateString(),
@@ -2033,9 +2136,10 @@ class FacturacionService
                 $factura = FacturaInterna::find($fid);
                 if ($factura) {
                     $factura->refresh();
-                    $estadoPago = $factura->saldo_pendiente <= 0 ? 'pagado' : ($factura->saldo_pendiente >= (float) $factura->total ? 'pendiente' : 'parcial');
+                    $saldo = $factura->saldoContable();
+                    $estadoPago = $saldo <= 0 ? 'pagado' : ($saldo >= (float) $factura->total ? 'pendiente' : 'parcial');
                     $this->actualizarEstadoPagoServiciosDeFacturaInterna($factura->id, $estadoPago);
-                    if ($factura->saldo_pendiente > 0 && $factura->estado === 'pagada') {
+                    if ($saldo > 0 && $factura->estado === 'pagada') {
                         $factura->update(['estado' => 'emitida']);
                     }
                 }
@@ -2200,8 +2304,9 @@ class FacturacionService
             $totalImpuestos = $calc['monto_impuesto'];
             $total = $calc['total'];
             $serviciosCol = collect([$servicio]);
-            $this->aplicarSaldoAFavorEnFactura($factura, $serviciosCol, $subtotal, $totalImpuestos, $total, $impuestoExento);
-            $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total);
+            $aplicadoSaldo = $this->aplicarSaldoAFavorEnFactura($factura, $serviciosCol, $subtotal, $totalImpuestos, $total, $impuestoExento);
+            $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total, $aplicadoSaldo >= $total - 0.009);
+            $this->imputarCobrosLibresAFactura($factura, $aplicadoSaldo);
 
             return $factura->fresh(['detalles', 'cliente']);
         });

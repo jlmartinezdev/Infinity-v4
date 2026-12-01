@@ -488,7 +488,7 @@ class TvPrecioSyncService
 
             $this->recalcularTotalesFacturaInterna($factura->fresh());
             $factura = $factura->fresh();
-            if ($factura && (float) $factura->saldo_pendiente > 0.009 && $factura->estado === 'pagada') {
+            if ($factura && $factura->saldoContable() > 0.009 && $factura->estado === 'pagada') {
                 $factura->update(['estado' => 'pendiente']);
             }
             app(CobrosResumenService::class)->aplicarImpactoFactura($factura->fresh());

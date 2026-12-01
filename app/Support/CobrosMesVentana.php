@@ -15,6 +15,12 @@ final class CobrosMesVentana
     public const DIA_INICIO_COBROS = 20;
 
     /**
+     * Desde esta fecha, una factura creada el día 1 pertenece a ese mismo mes.
+     * Antes, toda factura creada en un mes cuenta en el mes siguiente.
+     */
+    public const FECHA_CICLO_EN_EL_DIA = '2026-12-01';
+
+    /**
      * Ciclo que cierra en el mes $mesReferencia (debe ser primer día del mes M).
      * Facturas: created_at en el mes natural anterior a M.
      * Cobros: fecha_pago desde el día 20 del mes anterior a M hasta el fin de M.
@@ -25,9 +31,7 @@ final class CobrosMesVentana
     public static function rangosParaMesReferencia(Carbon $mesReferencia): array
     {
         $mesM = $mesReferencia->copy()->startOfMonth()->startOfDay();
-
-        $facturaDesde = $mesM->copy()->subMonthNoOverflow()->startOfMonth()->startOfDay();
-        $facturaHasta = $mesM->copy()->subMonthNoOverflow()->endOfMonth()->endOfDay();
+        [$facturaDesde, $facturaHasta] = self::rangoCreacionFacturasDelCiclo($mesM);
 
         $desdeVentana = $mesM->copy()->subMonthNoOverflow()->startOfMonth()->addDays(self::DIA_INICIO_COBROS - 1)->startOfDay();
         $hastaVentana = $mesM->copy()->endOfMonth()->endOfDay();
@@ -329,7 +333,57 @@ final class CobrosMesVentana
     }
 
     /**
-     * Clasifica cobro sin factura (saldo a favor): total en el mes de referencia si cae en ventana.
+     * Mes en el que suma un cobro adelantado (sin factura o con exceso).
+     * Antes del día 20 queda en ese mes. Desde el día 20 pasa al mes siguiente.
+     */
+    public static function mesDeCobroAdelantado(Carbon $fechaPago): Carbon
+    {
+        $dia = $fechaPago->copy()->startOfDay();
+        if ($dia->day >= self::DIA_INICIO_COBROS) {
+            return $dia->copy()->addMonthNoOverflow()->startOfMonth();
+        }
+
+        return $dia->copy()->startOfMonth();
+    }
+
+    /**
+     * Recibos sin factura, o el exceso no aplicado a una factura.
+     * No cuenta el cobro viejo que solo tiene factura_interna_id.
+     */
+    public static function sumAdelantadoCiclo(Carbon $mesReferencia): float
+    {
+        $mes = $mesReferencia->copy()->startOfMonth()->toDateString();
+        $dia = self::DIA_INICIO_COBROS;
+
+        $total = DB::table('cobros as c')
+            ->leftJoinSub(
+                DB::table('cobro_factura_interna')
+                    ->selectRaw('cobro_id, SUM(monto) as aplicado')
+                    ->groupBy('cobro_id'),
+                'p',
+                'p.cobro_id',
+                '=',
+                'c.id'
+            )
+            ->where(function ($q) {
+                $q->whereNotNull('p.cobro_id')
+                    ->orWhereNull('c.factura_interna_id');
+            })
+            ->whereRaw('GREATEST(c.monto - COALESCE(p.aplicado, 0), 0) > 0.009')
+            ->whereRaw(
+                '((DAY(c.fecha_pago) >= ? AND DATE_FORMAT(DATE_ADD(c.fecha_pago, INTERVAL 1 MONTH), \'%Y-%m-01\') = ?)
+                  OR (DAY(c.fecha_pago) < ? AND DATE_FORMAT(c.fecha_pago, \'%Y-%m-01\') = ?))',
+                [$dia, $mes, $dia, $mes]
+            )
+            ->selectRaw('COALESCE(SUM(GREATEST(c.monto - COALESCE(p.aplicado, 0), 0)), 0) as total')
+            ->value('total');
+
+        return round((float) $total, 2);
+    }
+
+    /**
+     * Clasifica cobro sin factura (saldo a favor).
+     * Desde el día 20 suma en el mes siguiente; antes, en el mismo mes.
      *
      * @return array{mes: string, total_cobrado: float, reduccion_pendiente: float, pago_adelantado: float, pago_atrasado: float}|null
      */
@@ -339,7 +393,7 @@ final class CobrosMesVentana
             return null;
         }
 
-        $mesReferencia = $fechaPago->copy()->startOfMonth()->startOfDay();
+        $mesReferencia = self::mesDeCobroAdelantado($fechaPago);
         $rangos = self::rangosParaMesReferencia($mesReferencia);
 
         if ($fechaPago->lt($rangos['desdeVentana']) || $fechaPago->gt($rangos['hastaVentana'])) {
@@ -350,7 +404,7 @@ final class CobrosMesVentana
             'mes' => $mesReferencia->toDateString(),
             'total_cobrado' => $monto,
             'reduccion_pendiente' => 0.0,
-            'pago_adelantado' => 0.0,
+            'pago_adelantado' => $monto,
             'pago_atrasado' => 0.0,
         ];
     }
@@ -513,8 +567,60 @@ final class CobrosMesVentana
     }
 
     /**
-     * Facturas del ciclo: solo el mes natural anterior a M.
-     * Las emitidas el día 20 o después de M van al ciclo de M+1, no se duplican en M.
+     * Mes del resumen al que pertenece una factura según su creación.
+     * Desde el 1/12/2026, lo creado el día 1 entra en ese mismo mes.
+     * Lo creado cualquier otro día sigue contando en el mes siguiente.
+     */
+    public static function mesCicloDeFactura(Carbon $fechaFactura): Carbon
+    {
+        $fecha = $fechaFactura->copy()->startOfDay();
+        $corte = Carbon::parse(self::FECHA_CICLO_EN_EL_DIA)->startOfDay();
+        if ((int) $fecha->day === 1 && $fecha->gte($corte)) {
+            return $fecha->copy()->startOfMonth();
+        }
+
+        return $fecha->copy()->addMonthNoOverflow()->startOfMonth();
+    }
+
+    /**
+     * Expresión SQL del mes de ciclo a partir de created_at.
+     */
+    public static function sqlMesCiclo(string $columna, string $formato = '%Y-%m-01'): string
+    {
+        $corte = self::FECHA_CICLO_EN_EL_DIA;
+
+        return "CASE WHEN DAY({$columna}) = 1 AND DATE({$columna}) >= '{$corte}'
+            THEN DATE_FORMAT({$columna}, '{$formato}')
+            ELSE DATE_FORMAT(DATE_ADD({$columna}, INTERVAL 1 MONTH), '{$formato}')
+        END";
+    }
+
+    /**
+     * Creaciones que entran en el ciclo de $mesReferencia.
+     * Hasta noviembre 2026: todo el mes anterior.
+     * Desde diciembre 2026: el mes anterior, sin el día 1 si ese día ya forma su propio ciclo, más el día 1 del mes.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    public static function rangoCreacionFacturasDelCiclo(Carbon $mesReferencia): array
+    {
+        $mesM = $mesReferencia->copy()->startOfMonth()->startOfDay();
+        $mesAnterior = $mesM->copy()->subMonthNoOverflow()->startOfMonth()->startOfDay();
+        $corte = Carbon::parse(self::FECHA_CICLO_EN_EL_DIA)->startOfDay();
+
+        if ($mesM->lt($corte)) {
+            return [$mesAnterior->copy(), $mesAnterior->copy()->endOfMonth()->endOfDay()];
+        }
+
+        $desde = $mesAnterior->gte($corte)
+            ? $mesAnterior->copy()->addDay()->startOfDay()
+            : $mesAnterior->copy();
+
+        return [$desde, $mesM->copy()->endOfDay()];
+    }
+
+    /**
+     * Facturas del ciclo M según rangoCreacionFacturasDelCiclo.
      *
      * @param  \Illuminate\Database\Query\Builder  $query
      */
@@ -594,11 +700,7 @@ final class CobrosMesVentana
      */
     public static function mesesReferenciaAfectadosPorFactura(Carbon $fechaFactura): array
     {
-        $f = $fechaFactura->copy()->startOfDay();
-
-        return [
-            $f->copy()->addMonthNoOverflow()->startOfMonth()->toDateString(),
-        ];
+        return [self::mesCicloDeFactura($fechaFactura)->toDateString()];
     }
 
     /** SQL (MySQL) para el monto del cobro registrado como saldo a favor. */

@@ -92,8 +92,8 @@
     <div class="bg-white dark:bg-gray-800 rounded-xl shadow border border-gray-200 dark:border-gray-700 p-4 sm:p-6 mt-6">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
             <div>
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Cobro atrasado y saldo a favor (por mes)</h2>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">El saldo a favor corresponde a cobros adelantados sin factura o con exceso sobre lo aplicado.</p>
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Cobro atrasado y cobro adelantado (por mes)</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">El cobro adelantado es el recibo sin factura o el exceso no aplicado. Si se pagó antes del día 20, suma en ese mes. Desde el día 20, suma en el mes siguiente. Ese monto también entra en el total cobrado.</p>
             </div>
             <a href="{{ route('facturacion.cobros-saldo-favor') }}"
                 class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-purple-600 text-white hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 transition-colors shrink-0">
@@ -121,6 +121,7 @@
                         <th class="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">Facturado</th>
                         <th class="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">Cobrado</th>
                         <th class="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">Pendiente</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">Adelantado</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
@@ -130,10 +131,11 @@
                             <td class="px-3 py-2 text-right text-blue-700 dark:text-blue-400 font-medium">{{ number_format((float)($row['total_facturado'] ?? 0), 0, ',', '.') }} PYG</td>
                             <td class="px-3 py-2 text-right text-green-700 dark:text-green-400 font-medium">{{ number_format((float)($row['total_cobrado'] ?? 0), 0, ',', '.') }} PYG</td>
                             <td class="px-3 py-2 text-right text-amber-700 dark:text-amber-400 font-medium">{{ number_format((float)($row['total_pendiente'] ?? 0), 0, ',', '.') }} PYG</td>
+                            <td class="px-3 py-2 text-right text-purple-700 dark:text-purple-400 font-medium">{{ number_format((float)($row['pago_adelantado'] ?? 0), 0, ',', '.') }} PYG</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-3 py-6 text-center text-gray-500 dark:text-gray-400">Sin datos.</td>
+                            <td colspan="5" class="px-3 py-6 text-center text-gray-500 dark:text-gray-400">Sin datos.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -358,7 +360,7 @@
                             borderWidth: 1
                         },
                         {
-                            label: 'Saldo a favor',
+                            label: 'Cobro adelantado',
                             data: valuesSaldoFavor,
                             backgroundColor: 'rgba(168, 85, 247, 0.75)',
                             borderColor: 'rgba(168, 85, 247, 1)',

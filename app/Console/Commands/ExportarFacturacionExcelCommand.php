@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Cobro;
 use App\Models\FacturaInterna;
+use App\Support\CobrosMesVentana;
 use App\Support\XlsxHoja;
 use App\Support\XlsxWriter;
 use Illuminate\Console\Command;
@@ -97,7 +98,7 @@ class ExportarFacturacionExcelCommand extends Command
             ->selectRaw('COALESCE(cob.aplicado, 0) as cobrado_aplicado')
             ->selectRaw('COALESCE(nc.notas, 0) as notas_credito')
             ->selectRaw('GREATEST(fi.total - LEAST(fi.total, COALESCE(cob.aplicado, 0)) - COALESCE(nc.notas, 0), 0) as saldo')
-            ->selectRaw("DATE_FORMAT(DATE_ADD(fi.created_at, INTERVAL 1 MONTH), '%Y-%m') as mes_ciclo")
+            ->selectRaw(CobrosMesVentana::sqlMesCiclo('fi.created_at', '%Y-%m').' as mes_ciclo')
             ->orderBy('fi.id');
 
         $this->filtrarCreacion($query, 'fi.created_at', $desde, $hasta);
@@ -326,7 +327,7 @@ class ExportarFacturacionExcelCommand extends Command
                 'cb.forma_pago',
             ])
             ->selectRaw($this->sqlCliente().' as cliente')
-            ->selectRaw("DATE_FORMAT(DATE_ADD(fi.created_at, INTERVAL 1 MONTH), '%Y-%m') as mes_ciclo")
+            ->selectRaw(CobrosMesVentana::sqlMesCiclo('fi.created_at', '%Y-%m').' as mes_ciclo')
             ->orderBy('cfi.id');
 
         $this->filtrarFecha($query, 'cb.fecha_pago', $desde, $hasta);

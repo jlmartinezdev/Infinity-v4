@@ -28,6 +28,36 @@ class CobrosResumenService
         if ($multiplicador > 0 && $cobro->fecha_pago) {
             $this->sincronizarCobradoPorFechaPago(Carbon::parse($cobro->fecha_pago));
         }
+
+        $this->recalcularPendienteDeFacturasDelCobro($cobro);
+    }
+
+    /**
+     * El pendiente del ciclo es el saldo vivo de sus facturas.
+     * Un cobro lo deja así, también cuando la factura se creó el día 1 y el pago cae después.
+     */
+    private function recalcularPendienteDeFacturasDelCobro(Cobro $cobro): void
+    {
+        $cobro->loadMissing(['facturaInternas', 'facturaInterna']);
+        $meses = [];
+
+        foreach ($cobro->facturaInternas as $factura) {
+            if ($factura->created_at) {
+                $meses = array_merge(
+                    $meses,
+                    CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at))
+                );
+            }
+        }
+
+        if ($cobro->facturaInterna?->created_at) {
+            $meses = array_merge(
+                $meses,
+                CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($cobro->facturaInterna->created_at))
+            );
+        }
+
+        $this->recalcularFacturacionMeses(array_values(array_unique($meses)));
     }
 
     /**
@@ -44,7 +74,8 @@ class CobrosResumenService
     {
         $mes = $mesReferencia->copy()->startOfMonth();
         $mesClave = $mes->toDateString();
-        $total = CobrosMesVentana::sumMontoRecibosCiclo($mes);
+        $adelantado = CobrosMesVentana::sumAdelantadoCiclo($mes);
+        $total = round(CobrosMesVentana::sumMontoRecibosCiclo($mes) + $adelantado, 2);
 
         $resumen = CobroResumen::query()->firstOrCreate(
             ['mes' => $mesClave],
@@ -56,7 +87,10 @@ class CobrosResumenService
                 'pago_atrasado' => 0,
             ]
         );
-        $resumen->update(['total_cobrado' => $total]);
+        $resumen->update([
+            'total_cobrado' => $total,
+            'pago_adelantado' => $adelantado,
+        ]);
     }
 
     /**
@@ -233,9 +267,11 @@ class CobrosResumenService
             }
         }
 
+        $adelantadoSinFactura = CobrosMesVentana::sumAdelantadoCiclo($mes);
+
         return [
-            'total_cobrado' => CobrosMesVentana::sumMontoRecibosCiclo($mes),
-            'pago_adelantado' => round($pagoAdelantado, 2),
+            'total_cobrado' => round(CobrosMesVentana::sumMontoRecibosCiclo($mes) + $adelantadoSinFactura, 2),
+            'pago_adelantado' => round($pagoAdelantado + $adelantadoSinFactura, 2),
             'pago_atrasado' => round($pagoAtrasado, 2),
         ];
     }

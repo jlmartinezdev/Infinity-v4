@@ -45,6 +45,7 @@ class FacturacionDashboardController extends Controller
                 'total_facturado' => round((float) ($resumen?->total_facturado ?? 0), 2),
                 'total_cobrado' => round((float) ($resumen?->total_cobrado ?? 0), 2),
                 'total_pendiente' => round((float) ($resumen?->total_pendiente ?? 0), 2),
+                'pago_adelantado' => round((float) ($resumen?->pago_adelantado ?? 0), 2),
             ];
         })->values();
 
@@ -71,24 +72,11 @@ class FacturacionDashboardController extends Controller
 
         $seriesAtrasadoFavor = $meses->map(function (Carbon $mesActual) use ($resumenesPorMes) {
             $resumen = $resumenesPorMes->get($mesActual->format('Y-m'));
-            $desdeMes = $mesActual->copy()->startOfMonth()->startOfDay();
-            $hastaMes = $mesActual->copy()->endOfMonth()->endOfDay();
-
-            $subPivotPorCobro = DB::table('cobro_factura_interna')
-                ->selectRaw('cobro_id, SUM(monto) as monto_aplicado')
-                ->groupBy('cobro_id');
-            $saldoFavor = (float) (DB::table('cobros')
-                ->leftJoinSub($subPivotPorCobro, 'piv', function ($join) {
-                    $join->on('piv.cobro_id', '=', 'cobros.id');
-                })
-                ->whereBetween('cobros.fecha_pago', [$desdeMes, $hastaMes])
-                ->selectRaw('SUM(GREATEST(cobros.monto - COALESCE(piv.monto_aplicado, 0), 0)) as saldo_favor')
-                ->value('saldo_favor') ?? 0);
 
             return [
                 'mes' => $mesActual->translatedFormat('M Y'),
                 'cobro_atrasado' => round((float) ($resumen?->pago_atrasado ?? 0), 2),
-                'saldo_favor' => round($saldoFavor, 2),
+                'saldo_favor' => round((float) ($resumen?->pago_adelantado ?? 0), 2),
             ];
         })->values();
 
