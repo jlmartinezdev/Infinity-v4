@@ -1,9 +1,6 @@
-$(if http-status == 302)Hotspot redirect$(endif)
-$(if http-header == "Location")$(link-redirect)$(endif)
 <html lang="es">
 <head>
 <title>WiFi Zone Interplus - Conectado</title>
-<meta http-equiv="refresh" content="0;url=$(link-status)">
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="-1">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -51,7 +48,12 @@ a {
 .btn-nav { background: transparent; border: 2px solid rgba(255,255,255,0.45); }
 </style>
 <script>
-  window.location.replace('$(link-status)');
+  var usuario = '$(username)';
+  var destino = /^C[0-9A-F]{12}$/i.test(usuario)
+    ? 'https://interplus.com.py/hotspot/'
+    : '$(link-redirect)';
+  if (!destino || destino.indexOf('$(') === 0) destino = '$(link-status)';
+  window.location.replace(destino);
 </script>
 </head>
 <body>

@@ -369,6 +369,9 @@
         // VARIABLES MIKROTIK
         // ========================================
         const username = '$(username)';
+        if (/^C[0-9A-F]{12}$/i.test(username)) {
+          window.location.replace('https://interplus.com.py/hotspot/');
+        }
         const uptimeStr = '$(uptime)';
         const sessionTimeLeft = '$(session-time-left)';
         const bytesIn = '$(bytes-in)';
