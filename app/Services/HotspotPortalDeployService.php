@@ -256,7 +256,8 @@ class HotspotPortalDeployService
     protected function subirApiVenta(Router $router): string
     {
         $url = rtrim((string) config('hotspot.venta_api_url'), '/');
-        $js = 'window.HOTSPOT_VENTA_API='.json_encode($url, JSON_UNESCAPED_SLASHES).";\n";
+        $js = 'window.HOTSPOT_VENTA_API='.json_encode($url, JSON_UNESCAPED_SLASHES).";\n"
+            .'window.HOTSPOT_ROUTER='.json_encode((string) $router->nombre, JSON_UNESCAPED_UNICODE).";\n";
         $tmp = tempnam(sys_get_temp_dir(), 'gigas');
         if ($tmp === false) {
             return 'No se pudo preparar la dirección de venta.';

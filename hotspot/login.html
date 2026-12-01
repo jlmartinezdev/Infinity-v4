@@ -663,8 +663,9 @@
       </div>
       <div class="gigas-body">
         <h2 class="gigas-title" id="comprar-gigas-titulo">¿No sos cliente? Comprá gigas</h2>
-        <p class="gigas-help">Pagás con TPago y recibís un usuario y un PIN al instante.</p>
+        <p class="gigas-help">Pagás con TPago y recibís un usuario y un PIN al instante. Al entrar se activan 3 minutos de internet para completar el pago.</p>
         <a class="gigas-link" id="link-comprar-gigas" href="https://interplus.com.py/hotspot/">Ver planes y pagar <span aria-hidden="true">→</span></a>
+        <p id="gigas-estado" class="gigas-help" hidden></p>
       </div>
     </section>
 
@@ -1385,9 +1386,42 @@
       var link = document.getElementById('link-comprar-gigas');
       if (!link) return;
       var mac = ventaMac();
-      if (!mac) return;
-      var href = String(link.getAttribute('href') || '').split('?')[0];
-      link.href = href + '?mac=' + encodeURIComponent(mac);
+      if (mac) {
+        var href = String(link.getAttribute('href') || '').split('?')[0];
+        link.href = href + '?mac=' + encodeURIComponent(mac);
+      }
+      link.addEventListener('click', entrarParaComprar);
+    }
+
+    function entrarParaComprar(evento) {
+      var link = document.getElementById('link-comprar-gigas');
+      var base = ventaApiBase();
+      var router = String(window.HOTSPOT_ROUTER || '');
+      var mac = ventaMac();
+      if (!link || !base || !router || !mac) return;
+      evento.preventDefault();
+      mostrarEstadoGigas('Activando 3 minutos de internet…');
+      fetch(base + '/api/hotspot/acceso-compra', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ mac: mac, router: router })
+      })
+        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+        .then(function (res) {
+          if (!res.ok || !res.data || !res.data.username || !res.data.password) {
+            mostrarEstadoGigas((res.data && res.data.mensaje) || 'No se pudo activar el internet para el pago.');
+            return;
+          }
+          var action = document.forms.login ? document.forms.login.action : '';
+          var dst = 'https://interplus.com.py/hotspot/?mac=' + encodeURIComponent(mac);
+          window.location.href = action
+            + '?username=' + encodeURIComponent(res.data.username)
+            + '&password=' + encodeURIComponent(res.data.password)
+            + '&dst=' + encodeURIComponent(dst);
+        })
+        .catch(function () {
+          window.location.href = link.href;
+        });
     }
 
     window.addEventListener('DOMContentLoaded', function() {

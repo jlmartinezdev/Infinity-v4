@@ -216,4 +216,11 @@ class HotspotVentaTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('mensaje', 'Ese plan no está a la venta.');
     }
+
+    public function test_el_trial_de_compra_pide_mac_y_router(): void
+    {
+        $this->postJson('/api/hotspot/acceso-compra', [])
+            ->assertStatus(422)
+            ->assertJsonStructure(['mensaje']);
+    }
 }

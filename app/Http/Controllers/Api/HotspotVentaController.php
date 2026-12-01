@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\HotspotPlan;
+use App\Models\Router;
+use App\Services\Hotspot\CompraTrialAgotadoException;
+use App\Services\Hotspot\HotspotCompraTrialService;
 use App\Services\Hotspot\HotspotVentaService;
+use InvalidArgumentException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +51,42 @@ class HotspotVentaController extends Controller
         }
 
         return $this->json($compra);
+    }
+
+    public function accesoCompra(Request $request, HotspotCompraTrialService $trial): JsonResponse
+    {
+        try {
+            $datos = $request->validate([
+                'mac' => ['required', 'string', 'max:32'],
+                'router' => ['required', 'string', 'max:64'],
+            ], [
+                'mac.required' => 'No se pudo leer el celular.',
+                'router.required' => 'No se identificó el hotspot.',
+            ]);
+
+            $router = Router::query()
+                ->whereRaw('LOWER(nombre) = ?', [mb_strtolower($datos['router'])])
+                ->first();
+            if (! $router) {
+                return $this->json(['mensaje' => 'Ese hotspot no está en el sistema.'], 422);
+            }
+
+            return $this->json($trial->abrir($router, $datos['mac']));
+        } catch (ValidationException $e) {
+            $mensaje = collect($e->errors())->flatten()->first() ?: 'Faltan los datos del celular.';
+
+            return $this->json(['mensaje' => $mensaje], 422);
+        } catch (InvalidArgumentException $e) {
+            return $this->json(['mensaje' => 'La MAC no es válida.'], 422);
+        } catch (CompraTrialAgotadoException $e) {
+            return $this->json(['mensaje' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            Log::warning('[Hotspot venta] no se pudo abrir el trial de compra', ['error' => $e->getMessage()]);
+
+            return $this->json([
+                'mensaje' => 'No se pudo activar el internet para la compra. Intentá de nuevo.',
+            ], 502);
+        }
     }
 
     public function estado(string $token, HotspotVentaService $ventas): JsonResponse

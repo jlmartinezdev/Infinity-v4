@@ -49,11 +49,13 @@ Route::get('/hotspot/cuenta-por-mac', \App\Http\Controllers\Api\HotspotCuentaMac
 
 Route::get('/hotspot/planes', [HotspotVentaController::class, 'planes'])->middleware('throttle:60,1');
 Route::post('/hotspot/comprar', [HotspotVentaController::class, 'comprar'])->middleware('throttle:12,1');
+Route::post('/hotspot/acceso-compra', [HotspotVentaController::class, 'accesoCompra'])->middleware('throttle:8,1');
 Route::get('/hotspot/ventas/{token}', [HotspotVentaController::class, 'estado'])
     ->where('token', '[A-Za-z0-9]{20,80}')
     ->middleware('throttle:60,1');
 Route::options('/hotspot/planes', [HotspotVentaController::class, 'opciones']);
 Route::options('/hotspot/comprar', [HotspotVentaController::class, 'opciones']);
+Route::options('/hotspot/acceso-compra', [HotspotVentaController::class, 'opciones']);
 Route::options('/hotspot/ventas/{token}', [HotspotVentaController::class, 'opciones'])
     ->where('token', '[A-Za-z0-9]{20,80}');
 
