@@ -487,7 +487,7 @@ class HuaweiOnuWeb
     }
 
     /**
-     * Segundo SSID 2.4 (índice 2), abierto, atado a la WAN bridge. No cambia el SSID 1 ni el de 5 GHz.
+     * Crea el segundo SSID 2.4 si la ONU todavía no lo tiene, lo deja abierto y lo ata a la WAN bridge. No cambia el SSID 1 ni el de 5 GHz.
      *
      * @return array{ssid: string, vlan: int, wan: string, mode: string, puerto: string}
      */
@@ -499,20 +499,42 @@ class HuaweiOnuWeb
         }
 
         $bridge = $this->obtenerOCrearWanBridge($vlan);
-        $indice = 2;
-        $domain = 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.'.$indice;
         $wifi = $this->get('/html/amp/wlanbasic/WlanBasic.asp?2G');
-        $this->post(
-            '/html/amp/wlanbasic/set.cgi?y='.rawurlencode($domain)
-            .'&RequestFile=html/amp/wlanbasic/WlanBasic.asp',
-            self::payloadSsidAbierto($ssid, self::tokenDe($wifi))
-        );
-
-        $leido = $this->leerSsidsPorInstancia()[$indice] ?? '';
-        if ($leido !== $ssid) {
-            throw new RuntimeException('El segundo SSID no quedó como '.$ssid.'.');
+        $banda = self::instanciasRadio(self::parseWlanInstancias($wifi), 1);
+        if ($banda === []) {
+            throw new RuntimeException('La ONU no muestra la red 2.4.');
         }
 
+        $principal = $banda[0];
+        $secundaria = $banda[1] ?? null;
+        if ($secundaria === null) {
+            if (count($banda) >= 4) {
+                throw new RuntimeException('La ONU ya tiene 4 redes en 2.4.');
+            }
+            $radio = 'InternetGatewayDevice.LANDevice.1.WiFi.Radio.'.$principal['radio'];
+            $this->postSinEspera(
+                '/html/amp/wlanbasic/add.cgi?y='.rawurlencode('InternetGatewayDevice.LANDevice.1.WLANConfiguration')
+                .'&RequestFile=html/amp/wlanbasic/WlanBasic.asp',
+                self::payloadAltaSsidAbierto($ssid, $radio, self::tokenDe($wifi)),
+                12
+            );
+            $secundaria = $this->esperarSecundaria2g($principal['indice'], null);
+        }
+
+        if ($secundaria['ssid'] !== $ssid) {
+            $domain = 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.'.$secundaria['indice'];
+            $token = self::tokenDe($this->get('/html/amp/wlanbasic/WlanBasic.asp?2G'));
+            $this->postSinEspera(
+                '/html/amp/wlanbasic/set.cgi?y='.rawurlencode($domain)
+                .'&RequestFile=html/amp/wlanbasic/WlanBasic.asp',
+                self::payloadSsidAbierto($ssid, $token),
+                12
+            );
+            $secundaria = $this->esperarSecundaria2g($principal['indice'], $ssid);
+        }
+
+        $indice = $secundaria['indice'];
+        $leido = $secundaria['ssid'];
         $puerto = self::puertoSsid($indice);
         $this->atarPuertoAlBridge((string) ($bridge['domain'] ?? ''), $puerto);
 
@@ -570,6 +592,109 @@ class HuaweiOnuWeb
             'y.BasicEncryptionModes' => 'None',
             'x.X_HW_Token' => $token,
         ];
+    }
+
+    /**
+     * Alta del SSID que todavía no existe. La web lo cuelga del radio 2.4.
+     *
+     * @return array<string, string>
+     */
+    public static function payloadAltaSsidAbierto(string $ssid, string $radio, string $token): array
+    {
+        return [
+            'y.Enable' => '1',
+            'y.SSIDAdvertisementEnabled' => '1',
+            'y.WMMEnable' => '1',
+            'y.SSID' => $ssid,
+            'y.BeaconType' => 'Basic',
+            'y.BasicAuthenticationMode' => 'None',
+            'y.BasicEncryptionModes' => 'None',
+            'y.LowerLayers' => $radio,
+            'x.X_HW_Token' => $token,
+        ];
+    }
+
+    /**
+     * @return list<array{indice: int, ssid: string, radio: int}>
+     */
+    public static function parseWlanInstancias(string $html): array
+    {
+        $out = [];
+        if (! preg_match_all('/new stWlan\(((?:[^()]|\([^()]*\))*)\)/', $html, $m)) {
+            return $out;
+        }
+        foreach ($m[1] as $inner) {
+            $args = self::argsJs($inner);
+            if (count($args) < 24) {
+                continue;
+            }
+            $domain = self::decodeJs($args[0]);
+            if (! preg_match('/WLANConfiguration\.(\d+)/', $domain, $inst)) {
+                continue;
+            }
+            $radio = 0;
+            if (preg_match('/WiFi\.Radio\.(\d+)/', self::decodeJs($args[23]), $rm)) {
+                $radio = (int) $rm[1];
+            }
+            $out[] = [
+                'indice' => (int) $inst[1],
+                'ssid' => trim(self::decodeJs($args[3])),
+                'radio' => $radio,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<array{indice: int, ssid: string, radio: int}>  $instancias
+     * @return list<array{indice: int, ssid: string, radio: int}>
+     */
+    public static function instanciasRadio(array $instancias, int $radio): array
+    {
+        $out = array_values(array_filter(
+            $instancias,
+            static fn (array $item): bool => ($item['radio'] ?? 0) === $radio
+        ));
+        usort($out, static fn (array $a, array $b): int => $a['indice'] <=> $b['indice']);
+
+        return $out;
+    }
+
+    /**
+     * @return array{indice: int, ssid: string, radio: int}
+     */
+    protected function esperarSecundaria2g(int $principal, ?string $ssid): array
+    {
+        $ultima = null;
+        for ($i = 0; $i < 6; $i++) {
+            if ($i > 0) {
+                sleep(2);
+            }
+            try {
+                $banda = self::instanciasRadio(self::parseWlanInstancias($this->get('/html/amp/wlanbasic/WlanBasic.asp?2G')), 1);
+            } catch (Throwable) {
+                continue;
+            }
+            foreach ($banda as $item) {
+                if ($item['indice'] === $principal) {
+                    continue;
+                }
+                $ultima = $item;
+                if ($ssid === null || $item['ssid'] === $ssid) {
+                    return $item;
+                }
+            }
+        }
+
+        if ($ssid !== null) {
+            throw new RuntimeException('El segundo SSID no quedó como '.$ssid.'. WLAN 1 del cliente no se modificó.');
+        }
+        if ($ultima !== null) {
+            return $ultima;
+        }
+
+        throw new RuntimeException('La ONU no creó el segundo SSID. WLAN 1 del cliente no se modificó.');
     }
 
     public static function puertoSsid(int $indice): string

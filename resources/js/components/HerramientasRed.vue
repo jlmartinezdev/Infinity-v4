@@ -3047,7 +3047,7 @@ function confirmarSwal(titulo, texto) {
     showCancelButton: true,
     confirmButtonColor: '#7c3aed',
     cancelButtonColor: '#6b7280',
-    confirmButtonText: 'Configurar',
+    confirmButtonText: 'Crear segundo SSID',
     cancelButtonText: 'Cancelar',
     reverseButtons: true,
     focusCancel: true,

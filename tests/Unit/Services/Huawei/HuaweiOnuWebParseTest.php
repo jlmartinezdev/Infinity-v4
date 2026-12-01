@@ -183,6 +183,42 @@ class HuaweiOnuWebParseTest extends TestCase
         $this->assertSame('SSID1', HuaweiOnuWeb::puertoSsid(1));
     }
 
+    public function test_el_alta_del_segundo_ssid_cuelga_del_radio_24(): void
+    {
+        $payload = HuaweiOnuWeb::payloadAltaSsidAbierto(
+            'InterPlus Wi-Fi Zone',
+            'InternetGatewayDevice.LANDevice.1.WiFi.Radio.1',
+            'tok'
+        );
+
+        $this->assertSame('InterPlus Wi-Fi Zone', $payload['y.SSID']);
+        $this->assertSame('None', $payload['y.BasicEncryptionModes']);
+        $this->assertSame('InternetGatewayDevice.LANDevice.1.WiFi.Radio.1', $payload['y.LowerLayers']);
+    }
+
+    public function test_separa_la_red_24_de_la_de_5ghz(): void
+    {
+        $html = 'var WlanArr = new Array('
+            .$this->wlanJs(1, 'Casa', 1).','
+            .$this->wlanJs(5, 'Casa_5G', 2).',null);';
+        $banda = HuaweiOnuWeb::instanciasRadio(HuaweiOnuWeb::parseWlanInstancias($html), 1);
+
+        $this->assertCount(1, $banda);
+        $this->assertSame(1, $banda[0]['indice']);
+        $this->assertSame('Casa', $banda[0]['ssid']);
+        $this->assertSame(1, $banda[0]['radio']);
+    }
+
+    private function wlanJs(int $indice, string $ssid, int $radio): string
+    {
+        $valores = array_fill(0, 24, '');
+        $valores[0] = 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.'.$indice;
+        $valores[3] = $ssid;
+        $valores[23] = 'InternetGatewayDevice.LANDevice.1.WiFi.Radio.'.$radio;
+
+        return $this->wanJs('stWlan', 24, $valores);
+    }
+
     /**
      * @param  array<int, string>  $valores
      */
