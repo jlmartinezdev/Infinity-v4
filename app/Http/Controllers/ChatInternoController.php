@@ -149,14 +149,15 @@ class ChatInternoController extends Controller
             return response()->json(['message' => 'El archivo ya no está disponible.'], 404);
         }
 
-        if (str_starts_with((string) $adjunto->mime, 'image/')) {
+        $nombre = $this->nombreDescarga($adjunto->nombre_original);
+        if ($this->chat->esImagenVista($adjunto->mime) && ! $request->boolean('descarga')) {
             return response()->file($disco->path($adjunto->ruta), [
                 'Content-Type' => $adjunto->mime,
-                'Content-Disposition' => 'inline; filename="'.$this->nombreDescarga($adjunto->nombre_original).'"',
+                'Content-Disposition' => 'inline; filename="'.$nombre.'"',
             ]);
         }
 
-        return $disco->download($adjunto->ruta, $adjunto->nombre_original);
+        return $disco->download($adjunto->ruta, $nombre);
     }
 
     /**

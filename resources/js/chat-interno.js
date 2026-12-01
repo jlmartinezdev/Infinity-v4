@@ -40,6 +40,7 @@ if (cfg) {
     const vistaImg = document.getElementById('chat-vista-img');
     const vistaNombre = document.getElementById('chat-vista-nombre');
     const vistaAbrir = document.getElementById('chat-vista-abrir');
+    const vistaBajar = document.getElementById('chat-vista-bajar');
 
     let conversaciones = [];
     let usuarios = [];
@@ -214,7 +215,8 @@ if (cfg) {
         if (!mensaje.adjunto) return '';
         const adj = mensaje.adjunto;
         if (adj.es_imagen) {
-            return '<button type="button" class="st-img-btn" data-vista="' + escapar(adj.url) + '" data-nombre="' + escapar(adj.nombre) + '"><img class="st-img" src="' + escapar(adj.url) + '" alt="' + escapar(adj.nombre) + '"></button>';
+            const bajar = urlDescarga(adj.url);
+            return '<div class="st-img-caja"><button type="button" class="st-img-btn" data-vista="' + escapar(adj.url) + '" data-nombre="' + escapar(adj.nombre) + '"><img class="st-img" src="' + escapar(adj.url) + '" alt="' + escapar(adj.nombre) + '"></button><a class="st-img-bajar" href="' + escapar(bajar) + '" download="' + escapar(adj.nombre) + '">Descargar</a></div>';
         }
         return '<a class="st-adjunto" href="' + escapar(adj.url) + '" target="_blank" rel="noopener">' + escapar(adj.nombre) + '</a>';
     }
@@ -731,6 +733,11 @@ if (cfg) {
         if (idx >= 0) cargarLista();
     }
 
+    function urlDescarga(url) {
+        if (!url) return '#';
+        return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'descarga=1';
+    }
+
     function abrirVista(url, nombre) {
         if (!url) return;
         cerrarMenu();
@@ -738,6 +745,8 @@ if (cfg) {
         vistaImg.alt = nombre || 'Imagen';
         vistaNombre.textContent = nombre || '';
         vistaAbrir.href = url;
+        vistaBajar.href = urlDescarga(url);
+        vistaBajar.setAttribute('download', nombre || 'imagen');
         vista.classList.remove('hidden');
     }
 
@@ -745,6 +754,8 @@ if (cfg) {
         vista.classList.add('hidden');
         vistaImg.removeAttribute('src');
         vistaAbrir.href = '#';
+        vistaBajar.href = '#';
+        vistaBajar.removeAttribute('download');
     }
 
     function clickAtender(evento) {
@@ -815,12 +826,53 @@ if (cfg) {
     });
     detalle.addEventListener('click', clickAtender);
 
-    archivo.addEventListener('change', () => {
+    let previewUrl = null;
+    function extensionImagen(tipo) {
+        if (tipo === 'image/jpeg' || tipo === 'image/jpg') return 'jpg';
+        if (tipo === 'image/png') return 'png';
+        if (tipo === 'image/gif') return 'gif';
+        if (tipo === 'image/webp') return 'webp';
+        return '';
+    }
+    function mostrarArchivo() {
+        if (previewUrl) {
+            URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+        }
+        archivoNombre.replaceChildren();
         const file = archivo.files && archivo.files[0];
-        archivoNombre.textContent = file ? file.name : '';
         archivoNombre.classList.toggle('hidden', !file);
+        if (!file) return;
+        if ((file.type || '').indexOf('image/') === 0) {
+            previewUrl = URL.createObjectURL(file);
+            const img = document.createElement('img');
+            img.className = 'st-archivo-img';
+            img.alt = '';
+            img.src = previewUrl;
+            archivoNombre.appendChild(img);
+        }
+        const nombre = document.createElement('span');
+        nombre.textContent = file.name || 'Imagen';
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'st-archivo-x';
+        quitar.textContent = 'Quitar';
+        quitar.addEventListener('click', () => {
+            archivo.value = '';
+            mostrarArchivo();
+        });
+        archivoNombre.append(nombre, quitar);
+    }
+    function ponerArchivo(file) {
+        if (typeof DataTransfer !== 'function') return false;
+        const lista = new DataTransfer();
+        lista.items.add(file);
+        archivo.files = lista.files;
         archivo.accept = aceptaArchivo;
-    });
+        mostrarArchivo();
+        return true;
+    }
+    archivo.addEventListener('change', mostrarArchivo);
 
     btnArchivo.addEventListener('click', () => {
         archivo.accept = aceptaArchivo;
@@ -863,6 +915,37 @@ if (cfg) {
         if (menciones.classList.contains('hidden')) return;
         if (evento.target === texto || evento.target.closest('#chat-btn-mencion') || menciones.contains(evento.target)) return;
         cerrarMenciones();
+    });
+
+    composer.addEventListener('paste', (evento) => {
+        const datos = evento.clipboardData;
+        if (!datos) return;
+        const items = datos.items ? Array.from(datos.items) : [];
+        let clip = null;
+        items.forEach((item) => {
+            if (clip || item.kind !== 'file' || (item.type || '').indexOf('image/') !== 0) return;
+            clip = item.getAsFile();
+        });
+        if (!clip && datos.files && datos.files.length) {
+            clip = Array.from(datos.files).find((file) => (file.type || '').indexOf('image/') === 0) || null;
+        }
+        if (!clip) return;
+        evento.preventDefault();
+        const ext = extensionImagen(clip.type);
+        if (!ext) {
+            errorBox.textContent = 'Esa imagen no se puede enviar. Usá PNG, JPG, GIF o WebP.';
+            errorBox.classList.remove('hidden');
+            return;
+        }
+        const tipo = ext === 'jpg' ? 'image/jpeg' : 'image/' + ext;
+        const nombre = clip.name && /\.(png|jpe?g|gif|webp)$/i.test(clip.name) ? clip.name : 'imagen.' + ext;
+        const file = new File([clip], nombre, { type: clip.type || tipo });
+        if (!ponerArchivo(file)) {
+            errorBox.textContent = 'Este navegador no deja pegar la imagen. Adjuntala con el botón.';
+            errorBox.classList.remove('hidden');
+            return;
+        }
+        errorBox.classList.add('hidden');
     });
 
     texto.addEventListener('keydown', (evento) => {
@@ -953,7 +1036,7 @@ if (cfg) {
         }
         texto.value = '';
         archivo.value = '';
-        archivoNombre.classList.add('hidden');
+        mostrarArchivo();
         accion.checked = false;
         pintarAsignados();
         // El Enter a veces devuelve el texto al cuadro después de vaciarlo.

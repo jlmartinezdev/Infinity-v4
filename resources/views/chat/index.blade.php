@@ -68,11 +68,11 @@
                 <div id="chat-archivo-nombre" class="st-archivo hidden"></div>
                 <div class="st-caja">
                     <div id="chat-menciones" class="st-menciones hidden" role="listbox"></div>
-                    <textarea id="chat-texto" rows="2" maxlength="4000" placeholder="Escribe un mensaje"></textarea>
-                    <input id="chat-archivo" type="file" class="sr-only" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,image/*,application/pdf">
+                    <textarea id="chat-texto" rows="2" maxlength="4000" placeholder="Escribe un mensaje" title="Pegá una imagen para enviarla"></textarea>
+                    <input id="chat-archivo" type="file" class="sr-only">
                     <div class="st-caja-bar">
                         <div class="st-tools">
-                            <button type="button" id="chat-btn-archivo" class="st-icon" title="Adjuntar archivo">
+                            <button type="button" id="chat-btn-archivo" class="st-icon" title="Adjuntar cualquier archivo">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a5 5 0 0 1-7.07-7.07l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                             </button>
                             <button type="button" id="chat-btn-imagen" class="st-icon" title="Adjuntar imagen">
@@ -118,6 +118,7 @@
             <img id="chat-vista-img" alt="">
             <div class="st-vista-pie">
                 <span id="chat-vista-nombre"></span>
+                <a id="chat-vista-bajar" href="#" download>Descargar</a>
                 <a id="chat-vista-abrir" href="#" target="_blank" rel="noopener">Abrir archivo</a>
                 <button type="button" id="chat-vista-cerrar">Cerrar</button>
             </div>
@@ -289,13 +290,17 @@
 .st-resolver { border: 0; border-radius: 4px; background: #f59e0b; color: #0f172a; font-weight: 700; font-size: 11px; padding: 4px 10px; cursor: pointer; }
 .st-hora { font-size: 10px; color: #64748b; }
 .st-adjunto { color: #bae6fd; font-size: 13px; font-weight: 600; }
-.st-img-btn { display: block; margin-top: 8px; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.st-img-caja { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; max-width: 100%; }
+.bubble.out .st-img-caja { align-items: flex-end; }
+.st-img-btn { display: block; margin-top: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .st-img { max-height: 180px; border-radius: 8px; display: block; }
+.st-img-bajar { display: inline-flex; align-items: center; border-radius: 6px; background: rgba(15,23,42,.45); color: #bae6fd; font-size: 12px; font-weight: 700; line-height: 1; padding: 5px 8px; text-decoration: none; }
+.bubble.out .st-img-bajar { background: rgba(15,23,42,.28); color: #fff; }
 .st-vista { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: min(960px, 100%); }
 #chat-vista-img { max-width: 100%; max-height: calc(100vh - 120px); object-fit: contain; border-radius: 8px; background: #0b1326; }
 .st-vista-pie { display: flex; align-items: center; gap: 12px; max-width: 100%; color: #e2e8f0; font-size: 13px; }
 #chat-vista-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#chat-vista-abrir, #chat-vista-cerrar { border: 0; background: transparent; color: #bae6fd; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+#chat-vista-bajar, #chat-vista-abrir, #chat-vista-cerrar { border: 0; background: transparent; color: #bae6fd; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
 #chat-composer { padding: 16px; background: var(--s900); border-top: 1px solid rgba(30,41,59,.7); }
 .st-caja { position: relative; background: var(--bg); border: 1px solid var(--s700); border-radius: 12px; padding: 10px; }
 .st-caja textarea { border: 0; background: transparent; color: #f1f5f9; resize: none; min-height: 44px; padding: 4px; font-size: 14px; }
@@ -316,6 +321,9 @@
 .st-menciones button span { color: #94a3b8; font-size: 11px; font-weight: 400; }
 .st-menciones button.activa, .st-menciones button:hover { background: #1b2944; }
 .st-asignados, .st-archivo { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; color: var(--muted); font-size: 12px; }
+.st-archivo { align-items: center; }
+.st-archivo-img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid #334155; background: #0f172a; }
+.st-archivo-x { border: 0; background: transparent; color: #7dd3fc; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .st-asignados label { display: inline-flex; gap: 6px; align-items: center; background: var(--s800); border-radius: 999px; padding: 4px 8px; }
 .st-error { color: #fecaca; font-size: 13px; margin: 8px 0 0; }
 #chat-detalle { overflow: auto; }

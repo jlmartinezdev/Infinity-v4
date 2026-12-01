@@ -123,7 +123,7 @@ class StaffChatController extends ApiController
             return $this->fail('El archivo ya no está disponible.', 404);
         }
 
-        if (str_starts_with((string) $adjunto->mime, 'image/')) {
+        if ($this->chat->esImagenVista($adjunto->mime)) {
             return response()->file($disco->path($adjunto->ruta), [
                 'Content-Type' => $adjunto->mime,
                 'Content-Disposition' => 'inline; filename="'.str_replace(['"', "\r", "\n"], '', $adjunto->nombre_original).'"',

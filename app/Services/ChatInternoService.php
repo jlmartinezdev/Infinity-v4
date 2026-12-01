@@ -628,12 +628,11 @@ class ChatInternoService
         if ($archivo->getSize() > $maximo) {
             throw new ChatInternoException('El archivo supera los 15 MB.');
         }
+    }
 
-        $extension = strtolower($archivo->getClientOriginalExtension() ?: $archivo->extension() ?: '');
-        $permitidas = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv'];
-        if (! in_array($extension, $permitidas, true)) {
-            throw new ChatInternoException('Ese tipo de archivo no está permitido.');
-        }
+    public function esImagenVista(?string $mime): bool
+    {
+        return in_array(strtolower((string) $mime), ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'], true);
     }
 
     private function nombreSeguro(string $nombre): string
@@ -826,7 +825,7 @@ class ChatInternoService
                 'nombre' => $adjunto->nombre_original,
                 'mime' => $adjunto->mime,
                 'tamano' => (int) $adjunto->tamano,
-                'es_imagen' => str_starts_with((string) $adjunto->mime, 'image/'),
+                'es_imagen' => $this->esImagenVista($adjunto->mime),
                 'url' => route('chat.adjuntos', $adjunto->id),
                 'api_url' => url('/api/v1/staff/chat/adjuntos/'.$adjunto->id),
             ] : null,

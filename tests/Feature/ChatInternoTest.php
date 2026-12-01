@@ -276,6 +276,69 @@ class ChatInternoTest extends TestCase
             ->assertJsonPath('ultimo_id', 0);
     }
 
+    public function test_la_imagen_se_puede_descargar(): void
+    {
+        Storage::fake('local');
+        Event::fake([MensajeChatCreado::class]);
+        $this->app->instance(FcmPushService::class, \Mockery::mock(FcmPushService::class)->shouldIgnoreMissing());
+
+        $ana = User::query()->find(1);
+        $directo = $this->actingAs($ana)->postJson('/chat/directos', ['usuario_id' => 2]);
+        $directo->assertCreated();
+        $conversacionId = $directo->json('conversacion.id');
+
+        $imagen = $this->actingAs($ana)->post('/chat/conversaciones/'.$conversacionId.'/mensajes', [
+            'archivo' => UploadedFile::fake()->create('captura.png', 12, 'image/png'),
+        ]);
+        $imagen->assertCreated();
+        $imagen->assertJsonPath('mensaje.adjunto.es_imagen', true);
+        $imagenId = $imagen->json('mensaje.adjunto.id');
+
+        $beto = User::query()->find(2);
+        $ver = $this->actingAs($beto)->get('/chat/adjuntos/'.$imagenId);
+        $ver->assertOk();
+        $this->assertStringContainsString('inline', (string) $ver->headers->get('content-disposition'));
+
+        $bajar = $this->actingAs($beto)->get('/chat/adjuntos/'.$imagenId.'?descarga=1');
+        $bajar->assertOk();
+        $this->assertStringContainsString('attachment', (string) $bajar->headers->get('content-disposition'));
+        $this->assertStringContainsString('captura.png', (string) $bajar->headers->get('content-disposition'));
+    }
+
+    public function test_se_puede_enviar_cualquier_archivo(): void
+    {
+        Storage::fake('local');
+        Event::fake([MensajeChatCreado::class]);
+        $this->app->instance(FcmPushService::class, \Mockery::mock(FcmPushService::class)->shouldIgnoreMissing());
+
+        $ana = User::query()->find(1);
+        $directo = $this->actingAs($ana)->postJson('/chat/directos', ['usuario_id' => 2]);
+        $directo->assertCreated();
+        $conversacionId = $directo->json('conversacion.id');
+
+        $zip = $this->actingAs($ana)->post('/chat/conversaciones/'.$conversacionId.'/mensajes', [
+            'archivo' => UploadedFile::fake()->create('respaldo.zip', 20, 'application/zip'),
+        ]);
+        $zip->assertCreated();
+        $zip->assertJsonPath('mensaje.adjunto.nombre', 'respaldo.zip');
+        $zip->assertJsonPath('mensaje.adjunto.es_imagen', false);
+
+        $beto = User::query()->find(2);
+        $descarga = $this->actingAs($beto)->get('/chat/adjuntos/'.$zip->json('mensaje.adjunto.id'));
+        $descarga->assertOk();
+        $this->assertStringContainsString('attachment', (string) $descarga->headers->get('content-disposition'));
+
+        $this->actingAs($ana)->post('/chat/conversaciones/'.$conversacionId.'/mensajes', [
+            'archivo' => UploadedFile::fake()->create('plano.dwg', 8, 'application/octet-stream'),
+        ])->assertCreated()
+            ->assertJsonPath('mensaje.adjunto.nombre', 'plano.dwg')
+            ->assertJsonPath('mensaje.adjunto.es_imagen', false);
+
+        $chat = app(\App\Services\ChatInternoService::class);
+        $this->assertTrue($chat->esImagenVista('image/png'));
+        $this->assertFalse($chat->esImagenVista('image/svg+xml'));
+    }
+
     private function usuario(int $id, string $nombre, int $rolId, ?int $clienteId = null, array $permisos = []): void
     {
         DB::table('users')->insert([
