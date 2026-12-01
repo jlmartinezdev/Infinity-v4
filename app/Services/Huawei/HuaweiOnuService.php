@@ -27,42 +27,13 @@ class HuaweiOnuService
     }
 
     /**
-     * Red 2.4 abierta «InterPlus Wi-Fi Zone» y WAN bridge VLAN 198. No toca la red 5 GHz ni la WAN PPPoE.
+     * El botón del panel crea el segundo SSID 2.4. WLAN 1 del cliente no se pisa.
      *
-     * @return array{success: bool, message: string, via?: string, ssid?: string, vlan?: int, wan?: string}
+     * @return array{success: bool, message: string, via?: string, ssid?: string, vlan?: int, wan?: string, puerto?: string}
      */
     public function configurarHotspot(Servicio $servicio): array
     {
-        set_time_limit(90);
-        $host = $this->hostDe($servicio);
-        if ($host === null) {
-            return ['success' => false, 'message' => 'El servicio no tiene IP para conectar a la ONU.'];
-        }
-
-        $cliError = null;
-        // El shell WAP rechaza comillas y nombres con espacio. Ese SSID entra por la web.
-        if (self::shellAceptaSsid(self::HOTSPOT_SSID) && $this->tieneCli($host)) {
-            try {
-                $cli = $this->configurarHotspotPorCli($host);
-                $wan = $this->webDe($servicio, true)->asegurarWanBridge(self::HOTSPOT_VLAN);
-                $this->marcarHuaweiSiFalta($servicio);
-                $this->marcarPuntoHotspot($servicio);
-
-                return $this->respuestaHotspot($cli['ssid'], $wan['wan'], $cli['via'].'+web');
-            } catch (Throwable $e) {
-                $cliError = $e->getMessage();
-            }
-        }
-
-        try {
-            $hecho = $this->webDe($servicio, true)->configurarHotspot24(self::HOTSPOT_SSID, self::HOTSPOT_VLAN);
-            $this->marcarHuaweiSiFalta($servicio);
-            $this->marcarPuntoHotspot($servicio);
-
-            return $this->respuestaHotspot($hecho['ssid'], $hecho['wan'], 'web');
-        } catch (Throwable $e) {
-            return ['success' => false, 'message' => $this->mensajeMixto($cliError, $e->getMessage())];
-        }
+        return $this->configurarSegundoSsid($servicio);
     }
 
     /**

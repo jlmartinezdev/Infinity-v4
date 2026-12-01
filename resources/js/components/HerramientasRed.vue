@@ -700,7 +700,7 @@
                   type="button"
                   class="noc-btn-ghost inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium"
                   :disabled="!canHuawei || huaweiBusy"
-                  title="Red 2.4 abierta InterPlus Wi-Fi Zone y WAN bridge VLAN 198"
+                  title="Crea el segundo SSID InterPlus Wi-Fi Zone en la red 2.4 y la VLAN 198. No cambia WLAN 1."
                   @click="onHuaweiHotspot"
                 >{{ loading.huaweiHotspot ? 'Configurando hotspot…' : 'Configurar hotspot' }}</button>
                 <div ref="huaweiWifiPanel" class="relative ml-auto flex items-center gap-2">
@@ -3075,7 +3075,7 @@ function onHuaweiHotspot() {
   if (!url) return;
   confirmarSwal(
     'Configurar hotspot',
-    'La red 2.4 se cambia por SSH o Telnet (si no, por la web) a «InterPlus Wi-Fi Zone». La WAN bridge VLAN 198 se crea por la web. La red 5 GHz no se modifica.'
+    'Se crea el segundo SSID «InterPlus Wi-Fi Zone» sobre la red 2.4 y se ata a la VLAN 198. WLAN 1 del cliente y la red de 5 GHz quedan igual.'
   ).then(function (ok) {
     if (!ok) return;
     loading.huaweiHotspot = true;
@@ -3085,10 +3085,9 @@ function onHuaweiHotspot() {
       var ok = res.ok && d.success !== false;
       outHuawei.value = huaweiMsgHtml(d, ok);
       if (ok && d.ssid) {
-        huaweiSsid.value = d.ssid;
         var lista = huaweiSsidsActuales.value.slice();
-        if (lista.length) lista[0] = d.ssid;
-        else lista = [d.ssid];
+        if (lista.length > 1) lista[1] = d.ssid;
+        else lista.push(d.ssid);
         huaweiSsidsActuales.value = lista;
         huaweiSsidError.value = '';
       }
