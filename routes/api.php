@@ -185,6 +185,11 @@ Route::prefix('v1')->group(function () {
                     ->middleware('permiso:portal.cuenta.ver');
                 Route::post('/hotspot/slots', [PortalV1Controller::class, 'hotspotSlotCrear'])
                     ->middleware('permiso:portal.cuenta.ver');
+                Route::post('/hotspot/slots/comprar', [PortalV1Controller::class, 'hotspotSlotComprar'])
+                    ->middleware('permiso:portal.cuenta.ver');
+                Route::post('/hotspot/slots/{id}/renovar', [PortalV1Controller::class, 'hotspotSlotRenovar'])
+                    ->whereNumber('id')
+                    ->middleware('permiso:portal.cuenta.ver');
                 Route::patch('/hotspot/slots/{id}', [PortalV1Controller::class, 'hotspotSlotActualizar'])
                     ->whereNumber('id')
                     ->middleware('permiso:portal.cuenta.ver');

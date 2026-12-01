@@ -134,7 +134,8 @@ class HotspotVentaTest extends TestCase
         $this->getJson('/api/hotspot/ventas/'.$token)
             ->assertOk()
             ->assertJsonPath('estado', 'pendiente')
-            ->assertJsonMissingPath('password');
+            ->assertJsonMissingPath('password')
+            ->assertJsonMissingPath('consumo');
 
         $venta = HotspotVenta::query()->where('token', $token)->firstOrFail();
         $this->assertSame('aa:bb:cc:dd:ee:ff', $venta->mac);
@@ -145,6 +146,10 @@ class HotspotVentaTest extends TestCase
 
         $pagada = $this->getJson('/api/hotspot/ventas/'.$token)->assertOk();
         $pagada->assertJsonPath('estado', 'pagado');
+        $pagada->assertJsonPath('consumo.bytes', 0);
+        $pagada->assertJsonPath('consumo.cuota_gb', 1);
+        $pagada->assertJsonPath('consumo.ilimitado', false);
+        $pagada->assertJsonPath('consumo.porcentaje', 0);
         $usuario = $pagada->json('username');
         $this->assertMatchesRegularExpression('/^9\d{9}$/', (string) $usuario);
         $this->assertMatchesRegularExpression('/^\d{4}$/', (string) $pagada->json('password'));
@@ -200,7 +205,9 @@ class HotspotVentaTest extends TestCase
         $this->getJson('/api/hotspot/ventas/'.$token)
             ->assertOk()
             ->assertJsonPath('estado', 'pagado')
-            ->assertJsonPath('gigas', 0);
+            ->assertJsonPath('gigas', 0)
+            ->assertJsonPath('consumo.ilimitado', true)
+            ->assertJsonPath('consumo.cuota_gb', null);
     }
 
     public function test_un_plan_inexistente_no_abre_pago(): void

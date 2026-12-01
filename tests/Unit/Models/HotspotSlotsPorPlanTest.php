@@ -3,6 +3,7 @@
 namespace Tests\Unit\Models;
 
 use App\Models\Cliente;
+use App\Models\HotspotPerfil;
 use App\Models\Plan;
 use App\Models\Servicio;
 use App\Models\ServicioHotspot;
@@ -86,6 +87,9 @@ class HotspotSlotsPorPlanTest extends TestCase
         $this->assertSame([2], ServicioHotspot::slotsLibresDe([1], 2));
         $this->assertSame([], ServicioHotspot::slotsLibresDe([1], 1));
         $this->assertSame([2, 3], ServicioHotspot::slotsLibresDe([1]));
+        $this->assertSame([2, 3], ServicioHotspot::slotsCompraDe([1], 1));
+        $this->assertSame([3], ServicioHotspot::slotsCompraDe([1, 2], 2));
+        $this->assertSame([], ServicioHotspot::slotsCompraDe([1, 2, 3], 3));
     }
 
     public function test_cuenta_en_slot_que_el_plan_no_incluye_queda_fuera_del_plan(): void
@@ -122,5 +126,61 @@ class HotspotSlotsPorPlanTest extends TestCase
         $hotspot->slot_numero = 2;
         $check = (new RadiusHotspotSyncService)->atributosCheck($hotspot);
         $this->assertNotContains(['Auth-Type', ':=', 'Reject'], $check);
+    }
+
+    public function test_el_slot_comprado_no_queda_suspendido_y_lleva_la_cuota(): void
+    {
+        $cliente = $this->cliente([$this->servicio('Fibra Básico 100')]);
+        $hotspot = new ServicioHotspot([
+            'username' => '1234567-2',
+            'password' => '4821',
+            'slot_numero' => 2,
+            'hotspot_venta_id' => 9,
+            'gigas' => 2,
+        ]);
+        $hotspot->vence_at = now()->addDay();
+        $hotspot->setRelation('servicio', $this->servicio('Fibra Básico 100'));
+        $hotspot->setRelation('cliente', $cliente);
+        $hotspot->setRelation('venta', null);
+
+        $this->assertTrue($hotspot->esCompra());
+        $this->assertFalse($hotspot->fueraDelPlan());
+
+        $check = (new RadiusHotspotSyncService)->atributosCheck($hotspot);
+        $this->assertNotContains(['Auth-Type', ':=', 'Reject'], $check);
+        $this->assertContains(['Max-Data', ':=', (string) (2 * RadiusHotspotSyncService::BYTES_POR_GB)], $check);
+
+        $libre = new ServicioHotspot([
+            'username' => '1234567-3',
+            'password' => '4821',
+            'slot_numero' => 3,
+            'hotspot_venta_id' => 10,
+            'gigas' => null,
+        ]);
+        $libre->vence_at = now()->addDay();
+        $libre->setRelation('servicio', $this->servicio('Fibra Básico 100'));
+        $libre->setRelation('venta', null);
+        $sinTope = (new RadiusHotspotSyncService)->atributosCheck($libre);
+        $this->assertFalse(collect($sinTope)->contains(fn (array $fila) => $fila[0] === 'Max-Data'));
+
+        $hotspot->vence_at = now()->subMinute();
+        $vencido = (new RadiusHotspotSyncService)->atributosCheck($hotspot);
+        $this->assertContains(['Auth-Type', ':=', 'Reject'], $vencido);
+    }
+
+    public function test_se_renueva_cuando_se_acaban_los_gigas_y_no_si_es_ilimitado(): void
+    {
+        $delPlan = new ServicioHotspot(['slot_numero' => 1]);
+        $delPlan->setRelation('hotspotPerfil', new HotspotPerfil(['cuota_gb' => 1]));
+
+        $this->assertFalse($delPlan->puedeRenovar(0));
+        $this->assertTrue($delPlan->puedeRenovar(RadiusHotspotSyncService::BYTES_POR_GB));
+
+        $comprado = new ServicioHotspot(['slot_numero' => 2, 'hotspot_venta_id' => 4, 'gigas' => 2]);
+        $this->assertFalse($comprado->puedeRenovar(RadiusHotspotSyncService::BYTES_POR_GB));
+        $this->assertTrue($comprado->puedeRenovar(2 * RadiusHotspotSyncService::BYTES_POR_GB));
+
+        $ilimitado = new ServicioHotspot(['slot_numero' => 2, 'hotspot_venta_id' => 5, 'gigas' => null]);
+        $this->assertFalse($ilimitado->puedeRenovar(9 * RadiusHotspotSyncService::BYTES_POR_GB));
     }
 }

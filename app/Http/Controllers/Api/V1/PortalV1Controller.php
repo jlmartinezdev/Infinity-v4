@@ -428,6 +428,63 @@ class PortalV1Controller extends ApiController
     }
 
     /**
+     * POST compra de un slot extra (gigas o ilimitado).
+     * Body: { "plan_id": 3 }
+     */
+    public function hotspotSlotComprar(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'plan_id' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $cliente = $request->user()->cliente()->firstOrFail();
+
+        try {
+            $data = $this->hotspotSlots->comprar($cliente, (int) $validated['plan_id']);
+        } catch (ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first() ?? 'No se pudo abrir la compra.';
+            $status = str_contains(strtolower((string) $msg), 'no está disponible') ? 403 : 422;
+
+            return $this->fail((string) $msg, $status, $e->errors());
+        } catch (Throwable $e) {
+            report($e);
+
+            return $this->fail('No se pudo abrir el pago. Intentá de nuevo en un momento.', 502);
+        }
+
+        return $this->ok($data, 'Pago del slot abierto.');
+    }
+
+    /**
+     * POST renueva un slot que agotó los gigas.
+     * Body: { "plan_id": 3 }
+     */
+    public function hotspotSlotRenovar(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'plan_id' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $cliente = $request->user()->cliente()->firstOrFail();
+        $slot = ServicioHotspot::query()->findOrFail($id);
+
+        try {
+            $data = $this->hotspotSlots->renovar($cliente, $slot, (int) $validated['plan_id']);
+        } catch (ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first() ?? 'No se pudo renovar el slot.';
+            $status = str_contains(strtolower((string) $msg), 'no está disponible') ? 403 : 422;
+
+            return $this->fail((string) $msg, $status, $e->errors());
+        } catch (Throwable $e) {
+            report($e);
+
+            return $this->fail('No se pudo abrir el pago. Intentá de nuevo en un momento.', 502);
+        }
+
+        return $this->ok($data, 'Renovación del slot abierta.');
+    }
+
+    /**
      * PATCH PIN de un slot.
      * Body: { "password": "1234" }
      */

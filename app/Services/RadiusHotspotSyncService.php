@@ -413,6 +413,10 @@ class RadiusHotspotSyncService
      */
     public function atributosCheck(ServicioHotspot $sh, int $bytesUsados = 0): array
     {
+        if ($sh->esCompra()) {
+            return $this->atributosCheckCompra($sh, $bytesUsados);
+        }
+
         $sh->loadMissing(['servicio', 'hotspotPerfil']);
         $check = [
             ['Cleartext-Password', ':=', (string) $sh->password],
@@ -442,6 +446,10 @@ class RadiusHotspotSyncService
      */
     public function atributosReply(ServicioHotspot $sh, int $bytesUsados = 0): array
     {
+        if ($sh->esCompra()) {
+            return $this->atributosReplyCompra($sh, $bytesUsados);
+        }
+
         $sh->loadMissing('hotspotPerfil');
         $perfil = $sh->hotspotPerfil;
         $reply = [];
@@ -573,6 +581,36 @@ class RadiusHotspotSyncService
         ];
     }
 
+    /**
+     * Consumo para la app: bytes crudos y textos listos.
+     *
+     * @return array{bytes: int, usado_texto: string, cuota_gb: int|null, restante_bytes: int|null, restante_texto: string|null, porcentaje: float|null, ilimitado: bool, etiqueta: string}
+     */
+    public static function consumoPublico(int $bytes, mixed $cuotaGb): array
+    {
+        $bytes = max(0, $bytes);
+        $vista = self::consumoVista($bytes, $cuotaGb);
+        $cuotaBytes = self::cuotaGbABytes($cuotaGb);
+        $restante = null;
+        $restanteTexto = null;
+        if ($cuotaBytes !== null) {
+            $restante = max(0, $cuotaBytes - $bytes);
+            $resto = self::consumoVista($restante, null);
+            $restanteTexto = $resto['centro_num'].' '.$resto['centro_unit'];
+        }
+
+        return [
+            'bytes' => $bytes,
+            'usado_texto' => $vista['centro_num'].' '.$vista['centro_unit'],
+            'cuota_gb' => $cuotaBytes === null ? null : (int) $cuotaGb,
+            'restante_bytes' => $restante,
+            'restante_texto' => $restanteTexto,
+            'porcentaje' => $vista['porcentaje'],
+            'ilimitado' => $cuotaBytes === null,
+            'etiqueta' => $vista['etiqueta'],
+        ];
+    }
+
     public static function timeoutASegundos(?string $valor): ?int
     {
         $valor = trim((string) $valor);
@@ -685,6 +723,59 @@ class RadiusHotspotSyncService
         }
         $this->reemplazarAtributos('radcheck', $username, $this->atributosCheck($sh, $usados));
         $this->reemplazarAtributos('radreply', $username, $this->atributosReply($sh, $usados));
+    }
+
+    /**
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    protected function atributosCheckCompra(ServicioHotspot $sh, int $bytesUsados): array
+    {
+        $sh->loadMissing(['servicio', 'venta']);
+        $check = [
+            ['Cleartext-Password', ':=', (string) $sh->password],
+            ['Simultaneous-Use', ':=', '1'],
+        ];
+
+        $cuotaBytes = self::cuotaGbABytes($sh->gigas);
+        if (! $this->servicioPermiteAcceso($sh->servicio)
+            || $sh->compraVencida()
+            || ($cuotaBytes !== null && max(0, $bytesUsados) >= $cuotaBytes)) {
+            $check[] = ['Auth-Type', ':=', 'Reject'];
+        }
+
+        if ($cuotaBytes !== null) {
+            $check[] = ['Max-Data', ':=', (string) $cuotaBytes];
+        }
+        if ($sh->vence_at !== null) {
+            $check[] = ['Expiration', ':=', $sh->vence_at->format('M j Y H:i:s')];
+        }
+
+        return $check;
+    }
+
+    /**
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    protected function atributosReplyCompra(ServicioHotspot $sh, int $bytesUsados): array
+    {
+        $sh->loadMissing('venta');
+        $reply = [
+            ['Acct-Interim-Interval', '=', '60'],
+        ];
+        $rate = trim((string) ($sh->venta?->rate_limit ?? ''));
+        if ($rate !== '') {
+            $reply[] = ['Mikrotik-Rate-Limit', '=', $rate];
+        }
+
+        $cuotaBytes = self::cuotaGbABytes($sh->gigas);
+        if ($cuotaBytes !== null && max(0, $bytesUsados) < $cuotaBytes && ! $sh->compraVencida()) {
+            $restante = max(0, $cuotaBytes - max(0, $bytesUsados));
+            foreach (self::mikrotikAtributosVolumen($restante) as $fila) {
+                $reply[] = $fila;
+            }
+        }
+
+        return $reply;
     }
 
     protected function cuotaAgotada(ServicioHotspot $sh, int $bytesUsados = 0): bool

@@ -18,7 +18,7 @@ class ServicioHotspotObserver
 
     public function updated(ServicioHotspot $servicioHotspot): void
     {
-        if (! $servicioHotspot->wasChanged(['username', 'password', 'hotspot_perfil_id', 'router_id', 'servicio_id'])) {
+        if (! $servicioHotspot->wasChanged(['username', 'password', 'hotspot_perfil_id', 'router_id', 'servicio_id', 'gigas', 'vence_at', 'hotspot_venta_id'])) {
             return;
         }
 

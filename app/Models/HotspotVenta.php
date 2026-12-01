@@ -19,6 +19,8 @@ class HotspotVenta extends Model
 
     protected $fillable = [
         'hotspot_plan_id',
+        'cliente_id',
+        'slot_numero',
         'token',
         'mac',
         'monto',
@@ -41,6 +43,8 @@ class HotspotVenta extends Model
             'monto' => 'integer',
             'gigas' => 'integer',
             'vigencia_horas' => 'integer',
+            'cliente_id' => 'integer',
+            'slot_numero' => 'integer',
             'radius_ok' => 'boolean',
             'pagado_at' => 'datetime',
             'vence_at' => 'datetime',
@@ -50,6 +54,11 @@ class HotspotVenta extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(HotspotPlan::class, 'hotspot_plan_id', 'hotspot_plan_id');
+    }
+
+    public function cliente(): BelongsTo
+    {
+        return $this->belongsTo(Cliente::class, 'cliente_id', 'cliente_id');
     }
 
     public function estaPagada(): bool

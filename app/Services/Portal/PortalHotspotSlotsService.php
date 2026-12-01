@@ -3,8 +3,11 @@
 namespace App\Services\Portal;
 
 use App\Models\Cliente;
+use App\Models\HotspotPlan;
 use App\Models\Servicio;
 use App\Models\ServicioHotspot;
+use App\Services\Hotspot\HotspotVentaService;
+use App\Services\RadiusHotspotSyncService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -50,6 +53,9 @@ class PortalHotspotSlotsService
         $ocupados = $slots->pluck('slot_numero')->map(fn ($n) => (int) $n)->all();
         $plan = $cliente->planHotspot();
         $libres = ServicioHotspot::slotsLibresDe($ocupados, $plan['slots']);
+        $consumos = app(RadiusHotspotSyncService::class)->bytesUsadosPorUsuarios(
+            $slots->pluck('username')->all()
+        );
 
         return [
             'max' => $plan['slots'],
@@ -57,8 +63,14 @@ class PortalHotspotSlotsService
             'plan_nivel' => $plan['nivel'] !== '' ? $plan['nivel'] : null,
             'ocupados' => count($ocupados),
             'slots_libres' => $libres,
-            'slots' => $slots->map(fn (ServicioHotspot $s) => $this->slotPayload($s, false, $plan['slots']))->values()->all(),
+            'slots' => $slots->map(fn (ServicioHotspot $s) => $this->slotPayload(
+                $s,
+                false,
+                $plan['slots'],
+                $consumos[(string) $s->username] ?? 0
+            ))->values()->all(),
             'servicios' => $this->serviciosDisponibles($cliente),
+            'compra' => $this->compraDisponible($cliente, $plan['slots']),
         ];
     }
 
@@ -131,6 +143,48 @@ class PortalHotspotSlotsService
     }
 
     /**
+     * Abre el pago de un slot extra. El slot aparece cuando TPago confirma.
+     *
+     * @return array<string, mixed>
+     */
+    public function comprar(Cliente $cliente, int $planId): array
+    {
+        $this->assertFlag();
+
+        $plan = HotspotPlan::query()->where('activo', true)->find($planId);
+        if (! $plan) {
+            throw ValidationException::withMessages([
+                'plan_id' => ['Ese plan no está a la venta.'],
+            ]);
+        }
+
+        return app(HotspotVentaService::class)->iniciarParaCliente($cliente, $plan);
+    }
+
+    /**
+     * Renueva un slot que ya gastó los gigas, con cualquier plan que esté a la venta.
+     *
+     * @return array<string, mixed>
+     */
+    public function renovar(Cliente $cliente, ServicioHotspot $slot, int $planId): array
+    {
+        $this->assertFlag();
+        $this->assertOwnership($cliente, $slot);
+
+        $plan = HotspotPlan::query()->where('activo', true)->find($planId);
+        if (! $plan) {
+            throw ValidationException::withMessages([
+                'plan_id' => ['Ese plan no está a la venta.'],
+            ]);
+        }
+
+        $user = (string) $slot->username;
+        $bytes = app(RadiusHotspotSyncService::class)->bytesUsadosPorUsuarios([$user])[$user] ?? 0;
+
+        return app(HotspotVentaService::class)->iniciarRenovacion($cliente, $slot, $plan, $bytes);
+    }
+
+    /**
      * @param  array{password?: string|null}  $input
      * @return array<string, mixed>
      */
@@ -158,6 +212,23 @@ class PortalHotspotSlotsService
         $this->assertFlag();
         $this->assertOwnership($cliente, $slot);
         $slot->delete();
+    }
+
+    /**
+     * @return array{puede: bool, slots_libres: list<int>, planes: list<array<string, mixed>>}
+     */
+    private function compraDisponible(Cliente $cliente, int $delPlan): array
+    {
+        $libres = app(HotspotVentaService::class)->slotsCompraLibres($cliente);
+        if ($delPlan >= ServicioHotspot::MAX_POR_CLIENTE) {
+            $libres = [];
+        }
+
+        return [
+            'puede' => $libres !== [],
+            'slots_libres' => $libres,
+            'planes' => app(HotspotVentaService::class)->catalogoPublico(),
+        ];
     }
 
     private function assertFlag(): void
@@ -226,8 +297,13 @@ class PortalHotspotSlotsService
     /**
      * @return array<string, mixed>
      */
-    private function slotPayload(ServicioHotspot $s, bool $incluirPassword = false, ?int $permitidos = null): array
+    private function slotPayload(ServicioHotspot $s, bool $incluirPassword = false, ?int $permitidos = null, ?int $bytesUsados = null): array
     {
+        if ($bytesUsados === null) {
+            $user = (string) $s->username;
+            $bytesUsados = app(RadiusHotspotSyncService::class)->bytesUsadosPorUsuarios([$user])[$user] ?? 0;
+        }
+
         $payload = [
             'id' => (int) $s->getKey(),
             'slot_numero' => (int) $s->slot_numero,
@@ -242,6 +318,16 @@ class PortalHotspotSlotsService
             'perfil' => $s->hotspotPerfil?->nombre,
             'last_synced' => optional($s->last_synced)?->toIso8601String(),
             'comment' => $s->comment,
+            'comprado' => $s->esCompra(),
+            'gigas' => $s->esCompra() ? ($s->gigas === null || (int) $s->gigas <= 0 ? null : (int) $s->gigas) : null,
+            'ilimitado' => $s->esCompra() && (int) $s->gigas <= 0,
+            'vence_at' => $s->esCompra() ? $s->vence_at?->toIso8601String() : null,
+            'vencido' => $s->compraVencida(),
+            'puede_renovar' => $s->puedeRenovar($bytesUsados),
+            'consumo' => RadiusHotspotSyncService::consumoPublico(
+                $bytesUsados,
+                $s->esCompra() ? $s->gigas : $s->hotspotPerfil?->cuota_gb
+            ),
         ];
 
         if ($incluirPassword) {

@@ -152,6 +152,17 @@ class RadiusHotspotSyncServiceTest extends TestCase
         $this->assertSame('5', $mitad['centro_num']);
         $this->assertSame('GB', $mitad['centro_unit']);
         $this->assertFalse(RadiusHotspotSyncService::consumoVista(0, null)['tiene_cuota']);
+        $publico = RadiusHotspotSyncService::consumoPublico(RadiusHotspotSyncService::BYTES_POR_GB, 2);
+        $this->assertSame(RadiusHotspotSyncService::BYTES_POR_GB, $publico['bytes']);
+        $this->assertSame('1 GB', $publico['usado_texto']);
+        $this->assertSame(2, $publico['cuota_gb']);
+        $this->assertSame('1 GB', $publico['restante_texto']);
+        $this->assertSame(50.0, $publico['porcentaje']);
+        $this->assertFalse($publico['ilimitado']);
+        $libre = RadiusHotspotSyncService::consumoPublico(0, null);
+        $this->assertNull($libre['cuota_gb']);
+        $this->assertNull($libre['restante_texto']);
+        $this->assertTrue($libre['ilimitado']);
         $this->assertSame(
             ['11000000' => 1164432309],
             RadiusHotspotSyncService::combinarConsumoSesionViva(

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\RadiusHotspotSyncService;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,9 @@ class ServicioHotspot extends Model
         'hotspot_perfil_id',
         'username',
         'password',
+        'hotspot_venta_id',
+        'gigas',
+        'vence_at',
         'comment',
         'ros_id',
         'last_synced',
@@ -38,6 +42,9 @@ class ServicioHotspot extends Model
         return [
             'last_synced' => 'datetime',
             'slot_numero' => 'integer',
+            'hotspot_venta_id' => 'integer',
+            'gigas' => 'integer',
+            'vence_at' => 'datetime',
         ];
     }
 
@@ -49,6 +56,32 @@ class ServicioHotspot extends Model
     public function servicio(): BelongsTo
     {
         return $this->belongsTo(Servicio::class, 'servicio_id', 'servicio_id');
+    }
+
+    public function venta(): BelongsTo
+    {
+        return $this->belongsTo(HotspotVenta::class, 'hotspot_venta_id');
+    }
+
+    public function esCompra(): bool
+    {
+        return (int) $this->hotspot_venta_id > 0;
+    }
+
+    public function compraVencida(): bool
+    {
+        return $this->esCompra() && $this->vence_at !== null && $this->vence_at->isPast();
+    }
+
+    /**
+     * Hay tope de gigas y el tráfico ya lo cubrió. Un ilimitado no se renueva por cuota.
+     */
+    public function puedeRenovar(int $bytesUsados): bool
+    {
+        $cuotaGb = $this->esCompra() ? $this->gigas : $this->hotspotPerfil?->cuota_gb;
+        $cuota = RadiusHotspotSyncService::cuotaGbABytes($cuotaGb);
+
+        return $cuota !== null && max(0, $bytesUsados) >= $cuota;
     }
 
     /**
@@ -71,10 +104,30 @@ class ServicioHotspot extends Model
     }
 
     /**
+     * Slots por encima del plan, hasta el tope de 3. Esos se habilitan comprando gigas o ilimitado.
+     *
+     * @param  list<int>  $ocupados
+     * @return list<int>
+     */
+    public static function slotsCompraDe(array $ocupados, int $delPlan): array
+    {
+        $desde = $delPlan + 1;
+        if ($desde > self::MAX_POR_CLIENTE) {
+            return [];
+        }
+
+        return array_values(array_diff(range($desde, self::MAX_POR_CLIENTE), array_map('intval', $ocupados)));
+    }
+
+    /**
      * La cuenta ocupa un slot que el plan actual del cliente ya no incluye: queda suspendida.
      */
     public function fueraDelPlan(?int $permitidos = null): bool
     {
+        if ($this->esCompra()) {
+            return false;
+        }
+
         if ($permitidos === null) {
             $cliente = $this->relationLoaded('cliente')
                 ? $this->cliente

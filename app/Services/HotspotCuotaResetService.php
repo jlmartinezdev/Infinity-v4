@@ -49,6 +49,7 @@ class HotspotCuotaResetService
             ->whereNotNull('username')
             ->where('username', '!=', '')
             ->whereHas('hotspotPerfil', fn ($q) => $q->where('cuota_gb', '>', 0))
+            ->whereNull('hotspot_venta_id')
             ->get();
 
         if ($cuentas->isEmpty()) {
@@ -132,6 +133,32 @@ class HotspotCuotaResetService
             'sesiones' => $sesiones,
             'errores' => $errores,
         ];
+    }
+
+    /**
+     * Deja el contador en cero para que un paquete nuevo no herede los gigas ya usados.
+     */
+    public function cortarUsuario(string $username): void
+    {
+        $username = trim($username);
+        $radius = app(RadiusHotspotSyncService::class);
+        if ($username === '' || ! $radius->operativo()) {
+            return;
+        }
+
+        $this->asegurarTabla($radius->connection());
+        $radius->cerrarContabilidadAbierta([$username]);
+        $base = $radius->consumoAcumulado([$username])[$username] ?? 0;
+        $radius->registrarCortesCuota([$username => $base], now()->format('Y-m'));
+
+        try {
+            app(MikroTikService::class)->cerrarSesionesHotspot([$username]);
+        } catch (Throwable $e) {
+            Log::warning('[Hotspot] no se pudo cerrar la sesión al renovar', [
+                'username' => $username,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function asegurarTabla(string $connection): void
