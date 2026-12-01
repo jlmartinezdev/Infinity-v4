@@ -1210,8 +1210,8 @@ class SorteoService
         $facturas = DB::table('factura_internas')
             ->whereIn('cliente_id', $clienteIds)
             ->where('tipo_factura', FacturaInterna::TIPO_SERVICIO)
-            ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->get(['id', 'cliente_id', 'total']);
+            ->whereNotIn('estado', ['anulada', 'cancelada', 'pagada'])
+            ->get(['id', 'cliente_id', 'total', 'periodo_desde', 'periodo_hasta', 'tipo_factura']);
         if ($facturas->isEmpty()) {
             return [];
         }
@@ -1231,6 +1231,13 @@ class SorteoService
         }
         $deuda = [];
         foreach ($facturas as $factura) {
+            if (! FacturaInterna::deudaMensualVisibleParaCliente(
+                $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
+                $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
+                ($factura->tipo_factura ?? '') === FacturaInterna::TIPO_SERVICIO_ESPECIAL,
+            )) {
+                continue;
+            }
             $saldo = round((float) $factura->total - (float) ($pagos[$factura->id] ?? 0) - (float) ($notas[$factura->id] ?? 0), 2);
             if ($saldo > 0.009) {
                 $cid = (int) $factura->cliente_id;

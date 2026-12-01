@@ -392,6 +392,7 @@ class SorteoNavidadTest extends TestCase
         $this->assertStringNotContainsString('interplus.com.py/sorteo/', $htmlTarde);
         $this->assertStringNotContainsString('Ya estás participando', $htmlTarde);
 
+        Carbon::setTestNow('2026-12-05 12:00:00');
         [$alDia, $factura] = $this->clienteConFacturaNoviembre();
         $cobro = $this->cobro($alDia, $factura, '2026-12-05 23:59:00');
         FacturaInterna::withoutEvents(fn () => FacturaInterna::create([
@@ -407,9 +408,10 @@ class SorteoNavidadTest extends TestCase
             'total' => 100000,
         ]));
         $this->prepararRecibo($cobro, $alDia);
-        $this->assertFalse($this->sorteo->muestraQrRecibo($cobro));
+        $this->assertTrue($this->sorteo->muestraQrRecibo($cobro));
         $htmlDeuda = view('cobros._recibo-contenido', ['cobro' => $cobro, 'ajustes' => null])->render();
-        $this->assertStringNotContainsString('interplus.com.py/sorteo/'.$alDia->cliente_id, $htmlDeuda);
+        $this->assertStringContainsString('interplus.com.py/sorteo/'.$alDia->cliente_id, $htmlDeuda);
+        Carbon::setTestNow();
     }
 
     public function test_recibo_anterior_a_la_vigencia_no_lleva_qr_aunque_el_cliente_participe(): void
