@@ -21,22 +21,24 @@ class PortalController extends ApiController
         $cliente = $request->user()->cliente()->with(['servicios.plan'])->firstOrFail();
 
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
-        $totalPendiente = (float) (FacturaInterna::query()
+        $deuda = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->whereRaw($saldoExpr.' > 0.009')
+            ->whereRaw($saldoExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($deuda);
+        $totalPendiente = (float) ($deuda
             ->selectRaw('SUM('.$saldoExpr.') as total')
             ->value('total') ?? 0);
 
         $saldoFavor = (float) $cliente->servicios->sum(fn (Servicio $s) => (float) ($s->saldo_a_favor ?? 0));
 
-        $proximaVencimiento = FacturaInterna::query()
+        $proxima = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
             ->whereRaw($saldoExpr.' > 0.009')
-            ->whereNotNull('fecha_vencimiento')
-            ->orderBy('fecha_vencimiento')
-            ->value('fecha_vencimiento');
+            ->whereNotNull('fecha_vencimiento');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($proxima);
+        $proximaVencimiento = $proxima->orderBy('fecha_vencimiento')->value('fecha_vencimiento');
 
         $clienteDesde = $cliente->servicios
             ->map(fn (Servicio $s) => $s->fecha_instalacion)
@@ -118,6 +120,7 @@ class PortalController extends ApiController
             ->whereNotIn('estado', ['anulada', 'cancelada'])
             ->orderByDesc('fecha_emision')
             ->orderByDesc('id');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($query);
 
         if ($request->boolean('solo_pendientes')) {
             $query->whereRaw($saldoExpr.' > 0.009');

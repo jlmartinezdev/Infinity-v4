@@ -1069,6 +1069,7 @@ class FacturaInternaController extends Controller
         $query = FacturaInterna::query()
             ->whereIn('factura_internas.estado', ['pendiente', 'emitida'])
             ->whereRaw(FacturaInterna::sqlSaldoPendienteExpr().' > 0.00001');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($query);
 
         if ($request->filled('buscar')) {
             $term = '%'.trim($request->buscar).'%';

@@ -338,10 +338,12 @@ class ClienteAvisoPushService
         $out = [];
 
         foreach (array_chunk($clienteIds, 500) as $chunk) {
-            $rows = FacturaInterna::query()
+            $rowsQuery = FacturaInterna::query()
                 ->whereIn('cliente_id', $chunk)
                 ->whereIn('estado', ['pendiente', 'emitida'])
-                ->whereRaw($saldo.' > 0.009')
+                ->whereRaw($saldo.' > 0.009');
+            FacturaInterna::aplicarDeudaVisibleParaCliente($rowsQuery);
+            $rows = $rowsQuery
                 ->groupBy('cliente_id')
                 ->selectRaw(
                     'cliente_id, SUM('.$saldo.') as saldo, COUNT(*) as facturas, MIN(fecha_vencimiento) as vencimiento, SUM(CASE WHEN fecha_vencimiento IS NOT NULL AND fecha_vencimiento < ? THEN 1 ELSE 0 END) as vencidas',
@@ -388,14 +390,14 @@ class ClienteAvisoPushService
         $ids = [];
 
         foreach (array_chunk($pushIds, 500) as $chunk) {
-            $found = FacturaInterna::query()
+            $foundQuery = FacturaInterna::query()
                 ->whereIn('cliente_id', $chunk)
                 ->whereIn('estado', ['pendiente', 'emitida'])
                 ->whereDate('fecha_vencimiento', '>=', $desde)
                 ->whereDate('fecha_vencimiento', '<=', $hasta)
-                ->whereRaw($saldo.' > 0.009')
-                ->distinct()
-                ->pluck('cliente_id');
+                ->whereRaw($saldo.' > 0.009');
+            FacturaInterna::aplicarDeudaVisibleParaCliente($foundQuery);
+            $found = $foundQuery->distinct()->pluck('cliente_id');
 
             foreach ($found as $id) {
                 $ids[(int) $id] = true;

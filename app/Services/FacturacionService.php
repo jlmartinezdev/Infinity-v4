@@ -554,10 +554,12 @@ class FacturacionService
             return [];
         }
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
-        $rows = FacturaInterna::query()
+        $rowsQuery = FacturaInterna::query()
             ->whereIn('cliente_id', $clienteIds)
             ->whereIn('estado', ['pendiente', 'emitida'])
-            ->whereRaw($saldoExpr.' > 0.00001')
+            ->whereRaw($saldoExpr.' > 0.00001');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($rowsQuery);
+        $rows = $rowsQuery
             ->selectRaw('cliente_id, SUM('.$saldoExpr.') as saldo_pend')
             ->groupBy('cliente_id')
             ->get();
@@ -984,7 +986,12 @@ class FacturacionService
                 $cobroIds = array_merge($cobroIds, $this->imputarCobrosLibresAFactura($factura, $bruto));
                 $this->actualizarEstadoPagoServiciosDeFacturaInterna($factura->id, 'pagado');
 
-                $mes = CobrosMesVentana::mesCicloDeFactura(Carbon::parse($factura->created_at))->toDateString();
+                $mes = CobrosMesVentana::mesCicloDeFactura(
+                    Carbon::parse($factura->created_at),
+                    $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
+                    $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
+                    $factura->tipo_factura,
+                )->toDateString();
                 $porMes[$mes] = round(($porMes[$mes] ?? 0) + $bruto, 2);
                 $monto = round($monto + $bruto, 2);
                 $corregidas++;

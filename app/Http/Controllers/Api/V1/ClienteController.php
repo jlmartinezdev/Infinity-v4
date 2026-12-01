@@ -61,10 +61,12 @@ class ClienteController extends ApiController
         $cliente->load(['servicios.plan', 'servicios.pool']);
 
         $saldoPendienteExpr = FacturaInterna::sqlSaldoPendienteExpr();
-        $totalPendientePago = (float) (FacturaInterna::query()
+        $deudaVisible = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->whereRaw($saldoPendienteExpr.' > 0.009')
+            ->whereRaw($saldoPendienteExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($deudaVisible);
+        $totalPendientePago = (float) ($deudaVisible
             ->selectRaw('SUM('.$saldoPendienteExpr.') as total')
             ->value('total') ?? 0);
 
@@ -72,9 +74,11 @@ class ClienteController extends ApiController
             fn (Servicio $s) => (float) ($s->saldo_a_favor ?? 0)
         );
 
-        $facturas = FacturaInterna::query()
+        $facturasQuery = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
-            ->whereNotIn('estado', ['anulada', 'cancelada'])
+            ->whereNotIn('estado', ['anulada', 'cancelada']);
+        FacturaInterna::aplicarDeudaVisibleParaCliente($facturasQuery);
+        $facturas = $facturasQuery
             ->orderByDesc('fecha_emision')
             ->orderByDesc('id')
             ->limit(40)

@@ -22,7 +22,7 @@ class FacturacionDashboardController extends Controller
 
         $cantidadMeses = 6;
         $inicioPeriodo = now()->startOfMonth()->subMonths($cantidadMeses - 1)->startOfDay();
-        $finPeriodo = now()->endOfMonth()->endOfDay();
+        $finPeriodo = now()->addMonthNoOverflow()->endOfMonth()->endOfDay();
 
         $resumenesPorMes = CobroResumen::mapaPorRangoMeses($inicioPeriodo, $finPeriodo);
 
@@ -34,8 +34,13 @@ class FacturacionDashboardController extends Controller
             ->groupBy('dia')
             ->pluck('total_cobrado_real', 'dia');
 
-        $meses = collect(range(0, $cantidadMeses - 1))
-            ->map(fn (int $offset) => now()->copy()->startOfMonth()->subMonths($cantidadMeses - 1 - $offset));
+        $meses = collect();
+        $cursorMes = $inicioPeriodo->copy()->startOfMonth();
+        $ultimoMes = $finPeriodo->copy()->startOfMonth();
+        while ($cursorMes->lte($ultimoMes)) {
+            $meses->push($cursorMes->copy());
+            $cursorMes->addMonthNoOverflow();
+        }
 
         $series = $meses->map(function (Carbon $mesActual) use ($resumenesPorMes) {
             $resumen = $resumenesPorMes->get($mesActual->format('Y-m'));

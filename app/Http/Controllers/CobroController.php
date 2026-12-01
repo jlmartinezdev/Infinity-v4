@@ -114,6 +114,7 @@ class CobroController extends Controller
             ->fromSub(function ($q) use ($saldoExpr) {
                 $q->from('factura_internas')
                     ->where('estado', '!=', 'anulada')
+                    ->whereRaw(FacturaInterna::sqlDeudaVisibleParaCliente())
                     ->select('cliente_id')
                     ->selectRaw($saldoExpr.' as saldo');
             }, 'fi_saldo')
@@ -220,10 +221,13 @@ class CobroController extends Controller
     {
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
 
-        return FacturaInterna::query()
+        $query = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->where('estado', '!=', 'anulada')
-            ->whereRaw($saldoExpr.' > 0')
+            ->whereRaw($saldoExpr.' > 0');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($query);
+
+        return $query
             ->with('detalles.servicio')
             ->select('factura_internas.*')
             ->selectRaw($saldoExpr.' as saldo_pendiente_sql')

@@ -15,6 +15,28 @@ class CobrosMesVentanaCicloDia1Test extends TestCase
         $this->assertSame('2026-12-01', $mes->toDateString());
     }
 
+    public function test_la_factura_de_noviembre_creada_el_1_sigue_en_diciembre(): void
+    {
+        $mes = CobrosMesVentana::mesCicloDeFactura(
+            Carbon::parse('2026-12-01 01:00:42'),
+            Carbon::parse('2026-11-01'),
+            Carbon::parse('2026-11-30'),
+        );
+
+        $this->assertSame('2026-12-01', $mes->toDateString());
+    }
+
+    public function test_la_factura_del_mes_en_curso_suma_en_el_mes_siguiente(): void
+    {
+        $mes = CobrosMesVentana::mesCicloDeFactura(
+            Carbon::parse('2026-12-01 09:30:00'),
+            Carbon::parse('2026-12-01'),
+            Carbon::parse('2026-12-31'),
+        );
+
+        $this->assertSame('2027-01-01', $mes->toDateString());
+    }
+
     public function test_lo_creado_el_20_sigue_en_el_mes_siguiente(): void
     {
         $mes = CobrosMesVentana::mesCicloDeFactura(Carbon::parse('2026-10-20 01:00:00'));

@@ -511,7 +511,7 @@ final class CobrosMesVentana
         }
 
         $lineas = [];
-        foreach (self::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at)) as $mes) {
+        foreach (self::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at), $factura) as $mes) {
             $lineas[] = [
                 'mes' => $mes,
                 'total_cobrado' => 0.0,
@@ -551,7 +551,7 @@ final class CobrosMesVentana
             if ($factura->created_at) {
                 $meses = array_merge(
                     $meses,
-                    self::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at))
+                    self::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at), $factura)
                 );
             }
         }
@@ -559,7 +559,7 @@ final class CobrosMesVentana
         if ($cobro->facturaInterna?->created_at) {
             $meses = array_merge(
                 $meses,
-                self::mesesReferenciaAfectadosPorFactura(Carbon::parse($cobro->facturaInterna->created_at))
+                self::mesesReferenciaAfectadosPorFactura(Carbon::parse($cobro->facturaInterna->created_at), $cobro->facturaInterna)
             );
         }
 
@@ -568,12 +568,21 @@ final class CobrosMesVentana
 
     /**
      * Mes del resumen al que pertenece una factura según su creación.
-     * Desde el 1/12/2026, lo creado el día 1 entra en ese mismo mes.
+     * Desde el 1/12/2026, lo creado el día 1 entra en ese mismo mes,
+     * salvo la factura del mes en curso (período completo de ese mes): esa suma en el mes siguiente.
      * Lo creado cualquier otro día sigue contando en el mes siguiente.
      */
-    public static function mesCicloDeFactura(Carbon $fechaFactura): Carbon
-    {
+    public static function mesCicloDeFactura(
+        Carbon $fechaFactura,
+        ?Carbon $periodoDesde = null,
+        ?Carbon $periodoHasta = null,
+        ?string $tipoFactura = null,
+    ): Carbon {
         $fecha = $fechaFactura->copy()->startOfDay();
+        if (self::facturaMesEnCursoCuentaAlSiguiente($fecha, $periodoDesde, $periodoHasta, $tipoFactura)) {
+            return $fecha->copy()->addMonthNoOverflow()->startOfMonth();
+        }
+
         $corte = Carbon::parse(self::FECHA_CICLO_EN_EL_DIA)->startOfDay();
         if ((int) $fecha->day === 1 && $fecha->gte($corte)) {
             return $fecha->copy()->startOfMonth();
@@ -583,16 +592,71 @@ final class CobrosMesVentana
     }
 
     /**
+     * Factura del día 1 por el mes en curso (diciembre creada el 1/12 suma en enero).
+     * La del mes anterior, creada el mismo día, se queda en el mes de la emisión.
+     */
+    public static function facturaMesEnCursoCuentaAlSiguiente(
+        Carbon $fechaFactura,
+        ?Carbon $periodoDesde,
+        ?Carbon $periodoHasta,
+        ?string $tipoFactura = null,
+    ): bool {
+        $fecha = $fechaFactura->copy()->startOfDay();
+        $corte = Carbon::parse(self::FECHA_CICLO_EN_EL_DIA)->startOfDay();
+        if ((int) $fecha->day !== 1 || $fecha->lt($corte) || $periodoDesde === null || $periodoHasta === null) {
+            return false;
+        }
+        if ($tipoFactura === FacturaInterna::TIPO_SERVICIO_ESPECIAL) {
+            return false;
+        }
+
+        $desde = $periodoDesde->copy()->startOfDay();
+        $hasta = $periodoHasta->copy()->startOfDay();
+
+        return $desde->day === 1
+            && $desde->format('Y-m') === $fecha->format('Y-m')
+            && $hasta->isSameDay($desde->copy()->endOfMonth()->startOfDay());
+    }
+
+    /**
      * Expresión SQL del mes de ciclo a partir de created_at.
+     * Si la columna es alias.created_at, la factura del mes en curso pasa al mes siguiente.
      */
     public static function sqlMesCiclo(string $columna, string $formato = '%Y-%m-01'): string
     {
         $corte = self::FECHA_CICLO_EN_EL_DIA;
+        $mismoMes = "DAY({$columna}) = 1 AND DATE({$columna}) >= '{$corte}'";
+        $siguiente = "DATE_FORMAT(DATE_ADD({$columna}, INTERVAL 1 MONTH), '{$formato}')";
 
-        return "CASE WHEN DAY({$columna}) = 1 AND DATE({$columna}) >= '{$corte}'
-            THEN DATE_FORMAT({$columna}, '{$formato}')
-            ELSE DATE_FORMAT(DATE_ADD({$columna}, INTERVAL 1 MONTH), '{$formato}')
+        if (! preg_match('/^([A-Za-z_][A-Za-z0-9_]*)\.created_at$/', $columna, $alias)) {
+            return "CASE WHEN {$mismoMes} THEN DATE_FORMAT({$columna}, '{$formato}') ELSE {$siguiente} END";
+        }
+
+        $anticipo = self::sqlFacturaMesEnCurso($alias[1]);
+
+        return "CASE
+            WHEN {$anticipo} THEN {$siguiente}
+            WHEN {$mismoMes} THEN DATE_FORMAT({$columna}, '{$formato}')
+            ELSE {$siguiente}
         END";
+    }
+
+    /** SQL de la factura del día 1 cuyo período es el mismo mes de la creación. */
+    public static function sqlFacturaMesEnCurso(string $alias): string
+    {
+        $corte = self::FECHA_CICLO_EN_EL_DIA;
+        $especial = FacturaInterna::TIPO_SERVICIO_ESPECIAL;
+        $created = "{$alias}.created_at";
+
+        return "(
+            DAY({$created}) = 1
+            AND DATE({$created}) >= '{$corte}'
+            AND {$alias}.periodo_desde IS NOT NULL
+            AND DAY({$alias}.periodo_desde) = 1
+            AND DATE_FORMAT({$alias}.periodo_desde, '%Y-%m') = DATE_FORMAT({$created}, '%Y-%m')
+            AND DATE({$alias}.periodo_hasta) = LAST_DAY({$alias}.periodo_desde)
+            AND ({$alias}.tipo_factura IS NULL OR {$alias}.tipo_factura <> '{$especial}')
+        )";
     }
 
     /**
@@ -620,15 +684,14 @@ final class CobrosMesVentana
     }
 
     /**
-     * Facturas del ciclo M según rangoCreacionFacturasDelCiclo.
+     * Facturas del ciclo M. La del mes en curso, creada el día 1, entra en el mes siguiente.
      *
      * @param  \Illuminate\Database\Query\Builder  $query
      */
     public static function aplicarFiltroFacturasCicloMesReferencia($query, Carbon $mesReferencia, string $table = 'factura_internas'): void
     {
-        $rangos = self::rangosParaMesReferencia($mesReferencia);
-
-        $query->whereBetween("{$table}.created_at", [$rangos['facturaDesde'], $rangos['facturaHasta']]);
+        $mes = $mesReferencia->copy()->startOfMonth()->toDateString();
+        $query->whereRaw(self::sqlMesCiclo("{$table}.created_at").' = ?', [$mes]);
     }
 
     public static function calcularTotalFacturadoMesReferencia(Carbon $mesReferencia): float
@@ -698,8 +761,17 @@ final class CobrosMesVentana
      *
      * @return list<string> Fechas Y-m-01
      */
-    public static function mesesReferenciaAfectadosPorFactura(Carbon $fechaFactura): array
+    public static function mesesReferenciaAfectadosPorFactura(Carbon $fechaFactura, ?FacturaInterna $factura = null): array
     {
+        if ($factura !== null && $factura->created_at) {
+            return [self::mesCicloDeFactura(
+                Carbon::parse($factura->created_at),
+                $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
+                $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
+                $factura->tipo_factura,
+            )->toDateString()];
+        }
+
         return [self::mesCicloDeFactura($fechaFactura)->toDateString()];
     }
 

@@ -18,6 +18,9 @@ class FacturaInterna extends Model
 
     public const TIPO_SERVICIO_ESPECIAL = 'servicio_especial';
 
+    /** La deuda del mes completo se muestra al cliente recién después de este día. */
+    public const DIA_DEUDA_VISIBLE_CLIENTE = 20;
+
     protected $table = 'factura_internas';
 
     protected $fillable = [
@@ -218,6 +221,53 @@ class FacturaInterna extends Model
     public static function sqlSaldoPendienteExpr(): string
     {
         return "CASE WHEN factura_internas.estado = 'pagada' THEN 0 ELSE ".self::sqlSaldoContableExpr().' END';
+    }
+
+    /**
+     * El mes completo no es deuda para el cliente hasta después del día 20 de ese mes.
+     * Instalaciones, prorrateos y servicios especiales se ven enseguida.
+     */
+    public static function deudaMensualVisibleParaCliente(
+        ?\Carbon\CarbonInterface $periodoDesde,
+        ?\Carbon\CarbonInterface $periodoHasta,
+        bool $esEspecial = false,
+        ?\Carbon\CarbonInterface $hoy = null,
+    ): bool {
+        if ($esEspecial || $periodoDesde === null || $periodoHasta === null) {
+            return true;
+        }
+
+        $desde = \Carbon\Carbon::parse($periodoDesde)->startOfDay();
+        $hasta = \Carbon\Carbon::parse($periodoHasta)->startOfDay();
+        if ($desde->day !== 1 || ! $hasta->isSameDay($desde->copy()->endOfMonth()->startOfDay())) {
+            return true;
+        }
+
+        $hoy = \Carbon\Carbon::parse($hoy ?? now())->startOfDay();
+        $dia = min(self::DIA_DEUDA_VISIBLE_CLIENTE, $desde->daysInMonth);
+
+        return $hoy->gt($desde->copy()->day($dia));
+    }
+
+    /** SQL equivalente a deudaMensualVisibleParaCliente, para listados del cliente y de la app. */
+    public static function sqlDeudaVisibleParaCliente(string $table = 'factura_internas'): string
+    {
+        $especial = self::TIPO_SERVICIO_ESPECIAL;
+        $dia = str_pad((string) self::DIA_DEUDA_VISIBLE_CLIENTE, 2, '0', STR_PAD_LEFT);
+
+        return "(
+            {$table}.tipo_factura = '{$especial}'
+            OR {$table}.periodo_desde IS NULL
+            OR {$table}.periodo_hasta IS NULL
+            OR DAY({$table}.periodo_desde) <> 1
+            OR DATE({$table}.periodo_hasta) <> LAST_DAY({$table}.periodo_desde)
+            OR CURDATE() > STR_TO_DATE(CONCAT(DATE_FORMAT({$table}.periodo_desde, '%Y-%m-'), '{$dia}'), '%Y-%m-%d')
+        )";
+    }
+
+    public static function aplicarDeudaVisibleParaCliente($query, string $table = 'factura_internas'): void
+    {
+        $query->whereRaw(self::sqlDeudaVisibleParaCliente($table));
     }
 
     /**

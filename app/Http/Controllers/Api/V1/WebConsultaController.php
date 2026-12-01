@@ -89,13 +89,14 @@ class WebConsultaController extends ApiController
             ->first();
 
         $expr = FacturaInterna::sqlSaldoPendienteExpr();
-        $facturas = FacturaInterna::query()
+        $facturasQuery = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
             ->whereRaw($expr.' > 0.009')
             ->orderBy('fecha_vencimiento')
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($facturasQuery);
+        $facturas = $facturasQuery->get();
 
         $saldo = (int) round($facturas->sum(fn (FacturaInterna $f) => (float) $f->saldo_pendiente));
 
@@ -125,6 +126,7 @@ class WebConsultaController extends ApiController
             ->where('cliente_id', $cliente->cliente_id)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
             ->whereRaw($expr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($query);
 
         if ($facturaId > 0) {
             return $query->where('id', $facturaId)->first();

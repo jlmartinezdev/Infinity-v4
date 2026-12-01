@@ -42,10 +42,13 @@ class UpsellService
     {
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
 
-        return (float) (FacturaInterna::query()
+        $deuda = FacturaInterna::query()
             ->where('cliente_id', $clienteId)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->whereRaw($saldoExpr.' > 0.009')
+            ->whereRaw($saldoExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($deuda);
+
+        return (float) ($deuda
             ->selectRaw('SUM('.$saldoExpr.') as total')
             ->value('total') ?? 0);
     }

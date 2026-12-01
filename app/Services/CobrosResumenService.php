@@ -45,7 +45,7 @@ class CobrosResumenService
             if ($factura->created_at) {
                 $meses = array_merge(
                     $meses,
-                    CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at))
+                    CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at), $factura)
                 );
             }
         }
@@ -53,7 +53,7 @@ class CobrosResumenService
         if ($cobro->facturaInterna?->created_at) {
             $meses = array_merge(
                 $meses,
-                CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($cobro->facturaInterna->created_at))
+                CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($cobro->facturaInterna->created_at), $cobro->facturaInterna)
             );
         }
 
@@ -99,7 +99,7 @@ class CobrosResumenService
     public function aplicarImpactoFactura(FacturaInterna $factura): void
     {
         $this->recalcularFacturacionMeses(
-            CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at))
+            CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at), $factura)
         );
     }
 

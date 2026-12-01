@@ -34,7 +34,7 @@
             <div class="p-6 space-y-4">
                 <div>
                     <label for="dia_creacion_factura_automatica" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Día de facturación</label>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Día en que se crean las facturas del mes anterior. Dejalo en 1: la emisión queda el día 1 y el vencimiento, el día configurado de ese mismo mes.</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Día en que se crean las facturas del mes en curso. Dejalo en 1: la emisión queda el día 1 y el vencimiento, el día configurado del mes siguiente. El cliente y la app ven esa deuda recién después del día 20.</p>
                     <select name="dia_creacion_factura_automatica" id="dia_creacion_factura_automatica"
                             class="mt-1 w-full px-3 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 shadow-sm focus:border-green-500 focus:ring-2 focus:ring-green-500/20 bg-white dark:bg-gray-700 dark:text-gray-100">
                         @for($d = 1; $d <= 31; $d++)

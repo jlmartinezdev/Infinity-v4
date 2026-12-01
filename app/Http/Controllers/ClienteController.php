@@ -390,10 +390,12 @@ class ClienteController extends Controller
 
         $saldoPendienteExpr = FacturaInterna::sqlSaldoPendienteExpr();
 
-        $totalPendientePago = (float) (FacturaInterna::query()
+        $deudaVisible = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->whereRaw($saldoPendienteExpr.' > 0.009')
+            ->whereRaw($saldoPendienteExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($deudaVisible);
+        $totalPendientePago = (float) ($deudaVisible
             ->selectRaw('SUM('.$saldoPendienteExpr.') as total')
             ->value('total') ?? 0);
 
@@ -401,9 +403,11 @@ class ClienteController extends Controller
             fn (Servicio $s) => (float) ($s->saldo_a_favor ?? 0)
         );
 
-        $facturasInternas = FacturaInterna::query()
+        $facturasInternasQuery = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
-            ->whereNotIn('estado', ['anulada', 'cancelada'])
+            ->whereNotIn('estado', ['anulada', 'cancelada']);
+        FacturaInterna::aplicarDeudaVisibleParaCliente($facturasInternasQuery);
+        $facturasInternas = $facturasInternasQuery
             ->with(['detalles.servicio', 'cobros.usuario', 'notasCredito', 'promesaPago', 'usuario'])
             ->orderByDesc('fecha_emision')
             ->orderByDesc('id')

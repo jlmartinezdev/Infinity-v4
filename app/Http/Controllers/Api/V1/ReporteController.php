@@ -42,8 +42,9 @@ class ReporteController extends ApiController
 
         $inner = FacturaInterna::query()
             ->whereIn('factura_internas.estado', ['pendiente', 'emitida'])
-            ->whereRaw($saldoExpr.' > 0.00001')
-            ->select([
+            ->whereRaw($saldoExpr.' > 0.00001');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($inner);
+        $inner->select([
                 'factura_internas.id',
                 'factura_internas.cliente_id',
                 'factura_internas.fecha_vencimiento',

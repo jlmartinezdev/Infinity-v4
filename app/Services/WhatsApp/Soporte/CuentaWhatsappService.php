@@ -146,16 +146,16 @@ class CuentaWhatsappService
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
         $hoy = now()->toDateString();
 
-        $saldo = (float) (FacturaInterna::query()
+        $deuda = FacturaInterna::query()
             ->where('cliente_id', $clienteId)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->whereRaw($saldoExpr.' > 0.009')
+            ->whereRaw($saldoExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($deuda);
+        $saldo = (float) ((clone $deuda)
             ->selectRaw('SUM('.$saldoExpr.') as total')
             ->value('total') ?? 0);
 
-        $vencimientos = FacturaInterna::query()
-            ->where('cliente_id', $clienteId)
-            ->whereNotIn('estado', ['anulada', 'cancelada'])
+        $vencimientos = (clone $deuda)
             ->whereNotNull('fecha_vencimiento')
             ->whereRaw($saldoExpr.' > 0.009')
             ->orderBy('fecha_vencimiento')

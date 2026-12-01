@@ -142,10 +142,12 @@ class CobroController extends ApiController
         ]);
 
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
-        $facturas = FacturaInterna::query()
+        $facturasQuery = FacturaInterna::query()
             ->where('cliente_id', (int) $request->cliente_id)
             ->whereIn('estado', ['pendiente', 'emitida'])
-            ->whereRaw($saldoExpr.' > 0.009')
+            ->whereRaw($saldoExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($facturasQuery);
+        $facturas = $facturasQuery
             ->orderBy('fecha_vencimiento')
             ->orderBy('id')
             ->get()

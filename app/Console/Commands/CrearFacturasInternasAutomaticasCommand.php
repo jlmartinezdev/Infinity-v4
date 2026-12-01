@@ -23,7 +23,7 @@ class CrearFacturasInternasAutomaticasCommand extends Command
                             {--dry-run : Solo mostrar qué facturas se crearían, sin ejecutar}
                             {--force : Ejecutar aunque no sea el día configurado}';
 
-    protected $description = 'Crea facturas internas el día configurado (el 1) por el período del mes anterior. Omite servicios que ya tienen factura de ese período (instalación o cambio de plan). Factura servicios activos, suspendidos o cortados.';
+    protected $description = 'Crea facturas internas el día configurado (el 1) por el mes en curso, con vencimiento el mes siguiente. Omite servicios que ya tienen factura de ese período. Factura servicios activos, suspendidos o cortados.';
 
     public function handle(FacturacionService $facturacionService): int
     {
@@ -40,8 +40,8 @@ class CrearFacturasInternasAutomaticasCommand extends Command
         }
 
         $emision = Carbon::now()->startOfMonth();
-        $periodoDesde = $emision->copy()->subMonthNoOverflow()->startOfMonth();
-        $periodoHasta = $emision->copy()->subMonthNoOverflow()->endOfMonth();
+        $periodoDesde = $emision->copy()->startOfMonth();
+        $periodoHasta = $emision->copy()->endOfMonth();
 
         $diaVencimiento = FacturacionParametro::diaVencimiento();
         $fechaVencimiento = FacturacionParametro::fechaVencimientoMesSiguiente($periodoHasta);

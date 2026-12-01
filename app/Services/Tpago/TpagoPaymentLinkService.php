@@ -351,10 +351,13 @@ class TpagoPaymentLinkService
         $clienteId = $cliente instanceof Cliente ? $cliente->cliente_id : (int) $cliente;
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
 
-        return FacturaInterna::query()
+        $query = FacturaInterna::query()
             ->where('cliente_id', $clienteId)
             ->whereNotIn('estado', ['anulada', 'cancelada'])
-            ->whereRaw($saldoExpr.' > 0.009')
+            ->whereRaw($saldoExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($query);
+
+        return $query
             ->orderByRaw('fecha_vencimiento IS NULL, fecha_vencimiento ASC')
             ->orderBy('fecha_emision')
             ->orderBy('id')

@@ -725,10 +725,12 @@ class WhatsAppWebController extends Controller
         }
 
         $saldoExpr = FacturaInterna::sqlSaldoPendienteExpr();
-        $facturas = FacturaInterna::query()
+        $facturasQuery = FacturaInterna::query()
             ->where('cliente_id', $cliente->cliente_id)
             ->whereIn('estado', ['pendiente', 'emitida'])
-            ->whereRaw($saldoExpr.' > 0.009')
+            ->whereRaw($saldoExpr.' > 0.009');
+        FacturaInterna::aplicarDeudaVisibleParaCliente($facturasQuery);
+        $facturas = $facturasQuery
             ->orderBy('fecha_vencimiento')
             ->orderBy('id')
             ->get()
@@ -1241,8 +1243,10 @@ class WhatsAppWebController extends Controller
         $mac = trim((string) ($servicio?->mac_address ?? ''));
         $macSerial = collect([$mac !== '' ? $mac : null, $serial !== '' ? $serial : null])->filter()->implode(' · ');
 
-        $saldoRow = FacturaInterna::query()
-            ->where('cliente_id', $cliente->cliente_id)
+        $saldoQuery = FacturaInterna::query()
+            ->where('cliente_id', $cliente->cliente_id);
+        FacturaInterna::aplicarDeudaVisibleParaCliente($saldoQuery);
+        $saldoRow = $saldoQuery
             ->selectRaw('COALESCE(SUM('.FacturaInterna::sqlSaldoPendienteExpr().'), 0) as saldo_sql')
             ->first();
         $saldo = (float) ($saldoRow->saldo_sql ?? 0);
