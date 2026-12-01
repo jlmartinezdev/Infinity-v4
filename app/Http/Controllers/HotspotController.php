@@ -223,6 +223,45 @@ class HotspotController extends Controller
                     $sesiones[$i]['trial_tiempo'] = true;
                 }
             }
+            $sesiones[$i]['pack'] = null;
+        }
+
+        $nombresVivos = collect($sesiones)
+            ->pluck('username')
+            ->map(fn ($u) => trim((string) $u))
+            ->filter(fn (string $u) => $u !== '' && $u !== '—')
+            ->unique()
+            ->values()
+            ->all();
+        $packs = $nombresVivos === []
+            ? collect()
+            : HotspotVenta::query()
+                ->with('plan')
+                ->where('estado', HotspotVenta::PAGADO)
+                ->whereIn('username', $nombresVivos)
+                ->get()
+                ->keyBy(fn (HotspotVenta $venta) => mb_strtolower((string) $venta->username));
+
+        foreach ($sesiones as $i => $fila) {
+            $venta = $packs->get(mb_strtolower((string) $fila['username']));
+            if (! $venta instanceof HotspotVenta) {
+                continue;
+            }
+            $cuando = $venta->pagado_at ?? $venta->created_at;
+            $gigas = (int) $venta->gigas;
+            $plan = trim((string) ($venta->plan?->nombre ?? ''));
+            if ($plan === '') {
+                $plan = $gigas > 0 ? $gigas.' GB' : 'Ilimitado';
+            }
+            $sesiones[$i]['pack'] = [
+                'cuando' => $cuando?->format('d/m/Y H:i') ?? '',
+                'plan' => $plan,
+                'vence' => $venta->vence_at?->format('d/m/Y H:i') ?? '',
+            ];
+            $bytes = (int) ($consumo[(string) $fila['username']] ?? 0);
+            $sesiones[$i]['perfil'] = $plan;
+            $sesiones[$i]['cuota'] = RadiusHotspotSyncService::consumoVista($bytes, $gigas > 0 ? $gigas : null);
+            $sesiones[$i]['consumo'] = $sesiones[$i]['cuota']['etiqueta'];
         }
 
         $ultimasConexiones = [];

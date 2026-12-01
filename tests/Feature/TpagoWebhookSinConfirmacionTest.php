@@ -145,4 +145,42 @@ class TpagoWebhookSinConfirmacionTest extends TestCase
         $this->assertSame('confirmed', $link->status);
         $this->assertSame('5723103463', $link->ticket_number);
     }
+
+    public function test_si_la_consulta_esta_prohibida_acredita_el_aviso_que_coincide(): void
+    {
+        $cobro = new Cobro;
+        $cobro->id = 77;
+
+        $facturacion = \Mockery::mock(FacturacionService::class);
+        $facturacion->shouldReceive('registrarCobro')->once()->andReturn($cobro);
+        $facturacion->shouldReceive('sumarSaldoAFavorCliente')->once();
+        $this->app->instance(FacturacionService::class, $facturacion);
+
+        TpagoPaymentLink::query()->create([
+            'cliente_id' => 1,
+            'amount' => 1000,
+            'description' => 'WiFi',
+            'link_alias' => 'PFVWS92504',
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://tpago.test/*' => Http::response(['status' => 'error'], 403),
+        ]);
+
+        $this->postJson('/api/v1/webhooks/tpago', [
+            'payment' => [
+                'link_alias' => 'PFVWS92504',
+                'status' => 'confirmed',
+                'response_code' => '00',
+                'amount' => 1000,
+                'ticket_number' => '5918173574',
+                'authorization_code' => '155551',
+            ],
+        ])->assertOk();
+
+        $link = TpagoPaymentLink::query()->where('link_alias', 'PFVWS92504')->first();
+        $this->assertSame('confirmed', $link->status);
+        $this->assertSame(77, (int) $link->cobro_id);
+    }
 }

@@ -16,7 +16,7 @@ class TpagoPagoVerificador
 
     /**
      * @return array{
-     *     estado: 'confirmado'|'no_pago'|'indisponible',
+     *     estado: 'confirmado'|'no_pago'|'indisponible'|'sin_permiso',
      *     monto: int,
      *     ticket: string,
      *     authorization_code: string,
@@ -34,6 +34,10 @@ class TpagoPagoVerificador
         try {
             $json = $this->client->getPaymentsByAlias($alias);
         } catch (Throwable $e) {
+            if (str_contains($e->getMessage(), 'HTTP 403')) {
+                return $this->resultado('sin_permiso', 0, '', '', '', 'TPago no permite consultar el pago.');
+            }
+
             return $this->resultado('indisponible', 0, '', '', '', 'No se pudo consultar el pago en TPago.');
         }
 
@@ -153,7 +157,7 @@ class TpagoPagoVerificador
 
     /**
      * @return array{
-     *     estado: 'confirmado'|'no_pago'|'indisponible',
+     *     estado: 'confirmado'|'no_pago'|'indisponible'|'sin_permiso',
      *     monto: int,
      *     ticket: string,
      *     authorization_code: string,

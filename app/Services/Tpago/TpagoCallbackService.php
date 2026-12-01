@@ -101,6 +101,20 @@ class TpagoCallbackService
         }
 
         $consulta = $this->verificador->consultar((string) ($link->link_alias ?: $alias), (int) $link->amount);
+        if ($consulta['estado'] !== 'confirmado' && $this->puedeAcreditarAviso($consulta, $campos, $link)) {
+            Log::warning('[TPago callback] acreditado por aviso: la consulta de pagos no está habilitada', [
+                'link_id' => $link->id,
+                'link_alias' => $link->link_alias,
+            ]);
+            $consulta = [
+                'estado' => 'confirmado',
+                'monto' => (int) $link->amount,
+                'ticket' => $campos['ticket_number'],
+                'authorization_code' => $campos['authorization_code'],
+                'response_code' => '00',
+                'motivo' => 'Acreditado con el aviso de TPago porque la consulta de pagos no está habilitada.',
+            ];
+        }
         if ($consulta['estado'] !== 'confirmado') {
             $this->dejarPendienteVerificacion($link, $payload, $campos, $consulta, $intentosPrevios);
 
@@ -257,6 +271,27 @@ class TpagoCallbackService
         }
 
         return $revisados;
+    }
+
+    /**
+     * @param  array{estado: string, monto: int, ticket: string, authorization_code: string, response_code: string, motivo: string}  $consulta
+     * @param  array{alias: string, response_code: string, amount: int, ticket_number: string, authorization_code: string, status: string}  $campos
+     */
+    private function puedeAcreditarAviso(array $consulta, array $campos, TpagoPaymentLink $link): bool
+    {
+        if ($consulta['estado'] !== 'sin_permiso') {
+            return false;
+        }
+        if ($campos['response_code'] !== '00' || ! in_array($campos['status'], ['confirmed', 'approved', 'success', 'paid'], true)) {
+            return false;
+        }
+        if ($campos['ticket_number'] === '' || $campos['authorization_code'] === '') {
+            return false;
+        }
+
+        $monto = (int) $campos['amount'];
+
+        return $monto > 0 && $monto === (int) $link->amount;
     }
 
     /**

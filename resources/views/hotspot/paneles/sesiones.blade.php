@@ -173,11 +173,12 @@
                                 }
                                 $puedeCortar = $puedeCrear && $macOk;
                                 $hayMenu = $macOk || $esLocker;
+                                $pack = is_array($fila['pack'] ?? null) ? $fila['pack'] : null;
                             @endphp
                             <tr class="hotspot-dash-fila {{ $esLocker ? '' : 'bg-amber-50/60 dark:bg-amber-950/20' }}"
                                 data-grupo="{{ $esPortal ? 'trial' : 'cuenta' }}"
                                 data-pct="{{ $pctFila ?? '' }}"
-                                data-buscar="{{ mb_strtolower($fila['username'].' '.$fila['ip'].' '.$fila['mac'].' '.$fila['cliente'].' '.$fila['perfil'].($esPortal ? ' invitado '.$etiquetaPortal : '')) }}">
+                                data-buscar="{{ mb_strtolower($fila['username'].' '.$fila['ip'].' '.$fila['mac'].' '.$fila['cliente'].' '.$fila['perfil'].($esPortal ? ' invitado '.$etiquetaPortal : '').($pack ? ' pack comprado '.$pack['cuando'].' '.$pack['plan'] : '')) }}">
                                 <td class="px-4 py-3">
                                     @if($esPortal)
                                         <span class="flex items-center gap-2">
@@ -189,6 +190,9 @@
                                     @else
                                         <span class="font-semibold text-gray-900 dark:text-gray-100">{{ $fila['username'] }}</span>
                                     @endif
+                                    @if($pack && ($pack['cuando'] ?? '') !== '')
+                                        <span class="block mt-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">Pack comprado el {{ $pack['cuando'] }}</span>
+                                    @endif
                                     <span class="block mt-0.5 font-mono text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ $fila['ip'] }} · {{ $fila['mac'] }}</span>
                                 </td>
                                 <td class="px-4 py-3">
@@ -199,6 +203,9 @@
                                         @endif
                                     @elseif($esPortal)
                                         <span class="text-gray-500 dark:text-gray-400">Sin cuenta asignada</span>
+                                    @elseif($pack)
+                                        <span class="block text-gray-900 dark:text-gray-100">Pack de gigas</span>
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $pack['plan'] }}@if(($pack['vence'] ?? '') !== '') · vence {{ $pack['vence'] }}@endif</span>
                                     @else
                                         <span class="text-gray-500 dark:text-gray-400">Usuario que no está en Infinity</span>
                                     @endif
