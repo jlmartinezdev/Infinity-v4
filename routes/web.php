@@ -746,6 +746,7 @@ Route::post('/cobros/rendiciones', [CobroRendicionController::class, 'store'])->
 Route::middleware(['auth', 'permiso:cobros.ver'])->group(function () {
     Route::get('/cobros/{cobro}/pdf', [CobroController::class, 'reciboPdf'])->name('cobros.recibo-pdf');
     Route::post('/cobros/{cobro}/whatsapp', [CobroController::class, 'enviarWhatsApp'])->name('cobros.enviar-whatsapp');
+    Route::post('/cobros/{cobro}/whatsapp-imagen', [CobroController::class, 'enviarWhatsAppImagen'])->name('cobros.enviar-whatsapp-imagen');
     Route::get('/cobros/{cobro}', [CobroController::class, 'show'])->name('cobros.show');
 });
 Route::delete('/cobros/{cobro}', [CobroController::class, 'destroy'])->name('cobros.destroy')->middleware(['auth', 'permiso:cobros.eliminar']);

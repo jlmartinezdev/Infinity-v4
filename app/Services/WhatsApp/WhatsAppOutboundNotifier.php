@@ -967,6 +967,81 @@ class WhatsAppOutboundNotifier
     }
 
     /**
+     * Envía la imagen del comprobante ya generada (ventana de 24 h de WhatsApp).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function reciboPagoImagen(Cobro $cobro, \Illuminate\Http\UploadedFile $imagen, ?string $telefonoOverride = null): array
+    {
+        if (! $this->whatsapp->isConfigured()) {
+            return ['ok' => false, 'message' => 'WhatsApp no está configurado.'];
+        }
+
+        $cobro->loadMissing(['cliente']);
+        $cliente = $cobro->cliente;
+        if (! $cliente) {
+            return ['ok' => false, 'message' => 'El cobro no tiene cliente asociado.'];
+        }
+
+        $telefono = filled($telefonoOverride)
+            ? trim((string) $telefonoOverride)
+            : (string) ($cliente->telefono ?? '');
+
+        if ($telefono === '') {
+            return ['ok' => false, 'message' => 'Indicá un teléfono o cargá el del cliente.'];
+        }
+
+        $numeroRecibo = (string) ($cobro->numero_recibo ?: (string) $cobro->id);
+        $monto = number_format((float) $cobro->monto, 0, ',', '.');
+        $fecha = $cobro->fecha_pago?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i');
+        $formaPago = Cobro::formasPago()[$cobro->forma_pago] ?? ($cobro->forma_pago ?: 'Otro');
+        $caption = sprintf(
+            "Comprobante %s\nMonto: Gs. %s\nFecha: %s\nForma de pago: %s\nGracias por su pago.",
+            $numeroRecibo,
+            $monto,
+            $fecha,
+            $formaPago
+        );
+
+        $mensaje = $this->whatsapp->sendUploadedMedia($telefono, $imagen, $caption, [
+            'cliente_id' => $cliente->cliente_id,
+            'contexto_tipo' => 'recibo',
+            'contexto_id' => $cobro->id,
+        ]);
+
+        $telNorm = $this->whatsapp->normalizePhone($telefono) ?? $telefono;
+        if ($mensaje->estado === WhatsappMensaje::ESTADO_FALLIDO) {
+            return [
+                'ok' => false,
+                'message' => $this->mensajeErrorImagenRecibo($mensaje, $telNorm),
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'message' => 'Imagen del comprobante enviada por WhatsApp a '.$telNorm.'.',
+        ];
+    }
+
+    private function mensajeErrorImagenRecibo(WhatsappMensaje $mensaje, string $telefono): string
+    {
+        $code = (string) ($mensaje->error_code ?? '');
+        $raw = trim((string) ($mensaje->error_message ?? ''));
+        $ventanaCerrada = in_array($code, ['131047', '131026', '131051'], true)
+            || preg_match('/24 hour|re-engagement|131047|recipient/i', $raw);
+
+        if ($ventanaCerrada) {
+            return 'WhatsApp no aceptó la imagen a '.$telefono.' porque pasaron más de 24 horas desde el último mensaje del cliente.';
+        }
+
+        if ($raw !== '') {
+            return 'No se pudo enviar la imagen del comprobante a '.$telefono.'. '.$raw;
+        }
+
+        return 'No se pudo enviar la imagen del comprobante a '.$telefono.'.';
+    }
+
+    /**
      * Aviso staff → cliente: técnico en camino (visita / instalación).
      * Solo plantilla Meta (sin fallback a texto libre).
      *

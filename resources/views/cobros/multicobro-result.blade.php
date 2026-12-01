@@ -23,6 +23,9 @@
     @endphp
     <p class="text-sm text-gray-600 dark:text-gray-400 mb-4 print:hidden">
         Se registraron {{ $cobros->count() }} cobro(s)@if($nombreCliente) para {{ $nombreCliente }}@endif. Imprima esta página para obtener todos los recibos.
+        @if(!empty($whatsappImagen))
+            Cada comprobante se puede enviar como imagen por WhatsApp.
+        @endif
     </p>
 
     <div class="space-y-8" id="recibos-contenedor">
@@ -35,6 +38,13 @@
                     </svg>
                     Copiar imagen (recibo {{ $indice + 1 }}/{{ $cobros->count() }})
                 </button>
+                @if(!empty($whatsappImagen))
+                    @include('cobros._btn-wa-imagen', [
+                        'cobro' => $cobro,
+                        'target' => '#recibo-captura-'.$cobro->id,
+                        'label' => 'Enviar imagen (recibo '.($indice + 1).'/'.$cobros->count().')',
+                    ])
+                @endif
             </div>
             <div id="recibo-captura-{{ $cobro->id }}" class="recibo-wrapper {{ !$loop->last ? 'break-after-page' : '' }}">
                 @include('cobros._recibo-contenido', [
@@ -50,6 +60,10 @@
         @endforeach
     </div>
 </div>
+
+@if(!empty($whatsappImagen))
+    @include('cobros._modal-wa-imagen')
+@endif
 
 @push('scripts')
 <script src="{{ asset(mix('js/recibo-modo-local.js')) }}" defer></script>

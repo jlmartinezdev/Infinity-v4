@@ -781,8 +781,9 @@ class CobroController extends Controller
         }
 
         $ajustes = \App\Models\AjustesGenerales::obtener();
+        $whatsappImagen = $this->puedeEnviarImagenWhatsApp();
 
-        return view('cobros.multicobro-result', compact('cobros', 'ajustes'));
+        return view('cobros.multicobro-result', compact('cobros', 'ajustes', 'whatsappImagen'));
     }
 
     /**
@@ -792,14 +793,74 @@ class CobroController extends Controller
     {
         $cobro->load(['cliente.servicios', 'facturaInternas.detalles.servicio', 'usuario']);
         $ajustes = \App\Models\AjustesGenerales::obtener();
+        $whatsappImagen = $this->puedeEnviarImagenWhatsApp();
 
-        return view('cobros.show', compact('cobro', 'ajustes'));
+        return view('cobros.show', compact('cobro', 'ajustes', 'whatsappImagen'));
     }
 
     /**
      * Enviar recibo de pago al WhatsApp (número del cliente u otro ingresado).
      */
     public function enviarWhatsApp(Request $request, Cobro $cobro, \App\Services\WhatsApp\WhatsAppOutboundNotifier $notifier)
+    {
+        $destino = $this->resolverDestinoWhatsApp($request, $cobro);
+        if ($destino['error']) {
+            return $this->respuestaEnvioWhatsApp($request, $cobro, [
+                'ok' => false,
+                'message' => $destino['error'],
+            ]);
+        }
+
+        $result = $notifier->reciboPago($cobro, forzar: true, telefonoOverride: $destino['override']);
+        if ($result['ok'] && $destino['guardado']) {
+            $result['message'] .= $destino['guardado'];
+        }
+
+        return $this->respuestaEnvioWhatsApp($request, $cobro, $result);
+    }
+
+    /**
+     * Envía la imagen del comprobante (generada en el navegador) por WhatsApp.
+     */
+    public function enviarWhatsAppImagen(Request $request, Cobro $cobro, \App\Services\WhatsApp\WhatsAppOutboundNotifier $notifier)
+    {
+        if (! config('whatsapp.enabled') && $this->puedeEnviarImagenWhatsApp()) {
+            config(['whatsapp.enabled' => true]);
+        }
+
+        $request->validate([
+            'imagen' => ['required', 'file', 'mimes:png,jpg,jpeg', 'max:5120'],
+        ]);
+
+        $destino = $this->resolverDestinoWhatsApp($request, $cobro);
+        if ($destino['error']) {
+            return $this->respuestaEnvioWhatsApp($request, $cobro, [
+                'ok' => false,
+                'message' => $destino['error'],
+            ]);
+        }
+
+        $result = $notifier->reciboPagoImagen($cobro, $request->file('imagen'), $destino['override']);
+        if ($result['ok'] && $destino['guardado']) {
+            $result['message'] .= $destino['guardado'];
+        }
+
+        return $this->respuestaEnvioWhatsApp($request, $cobro, $result);
+    }
+
+    private function puedeEnviarImagenWhatsApp(): bool
+    {
+        if (config('whatsapp.enabled')) {
+            return true;
+        }
+
+        return filled(config('whatsapp.token')) && filled(config('whatsapp.phone_number_id'));
+    }
+
+    /**
+     * @return array{override: ?string, error: ?string, guardado: ?string}
+     */
+    private function resolverDestinoWhatsApp(Request $request, Cobro $cobro): array
     {
         $validated = $request->validate([
             'destino' => ['required', 'in:registrado,otro'],
@@ -811,33 +872,52 @@ class CobroController extends Controller
         if ($validated['destino'] === 'otro') {
             $override = trim((string) ($validated['telefono'] ?? ''));
             if ($override === '') {
-                return redirect()
-                    ->route('cobros.show', $cobro)
-                    ->with('error', 'Ingresá el número de WhatsApp de destino.');
+                return [
+                    'override' => null,
+                    'error' => 'Ingresá el número de WhatsApp de destino.',
+                    'guardado' => null,
+                ];
             }
         } elseif (! filled($cobro->cliente?->telefono)) {
-            return redirect()
-                ->route('cobros.show', $cobro)
-                ->with('error', 'El cliente no tiene teléfono registrado. Elegí «Otro número».');
+            return [
+                'override' => null,
+                'error' => 'El cliente no tiene teléfono registrado. Elegí «Otro número».',
+                'guardado' => null,
+            ];
         }
 
-        $guardadoMsg = null;
+        $guardado = null;
         if ($validated['destino'] === 'otro'
             && ($validated['guardar_telefono'] ?? '0') === '1'
             && $cobro->cliente
         ) {
             $telefonoGuardar = \App\Helpers\TelefonoParaguayHelper::normalize($override) ?? $override;
             $cobro->cliente->forceFill(['telefono' => $telefonoGuardar])->save();
-            $guardadoMsg = ' Teléfono del cliente actualizado.';
+            $guardado = ' Teléfono del cliente actualizado.';
         }
 
-        $result = $notifier->reciboPago($cobro, forzar: true, telefonoOverride: $override);
+        return [
+            'override' => $override,
+            'error' => null,
+            'guardado' => $guardado,
+        ];
+    }
 
-        $message = $result['message'].($result['ok'] && $guardadoMsg ? $guardadoMsg : '');
+    /**
+     * @param  array{ok: bool, message: string}  $result
+     */
+    private function respuestaEnvioWhatsApp(Request $request, Cobro $cobro, array $result)
+    {
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok' => (bool) $result['ok'],
+                'message' => (string) $result['message'],
+            ], $result['ok'] ? 200 : 422);
+        }
 
         return redirect()
             ->route('cobros.show', $cobro)
-            ->with($result['ok'] ? 'success' : 'error', $message);
+            ->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     /**
