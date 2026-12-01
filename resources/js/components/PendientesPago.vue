@@ -1000,12 +1000,12 @@
     <div v-show="modalMapaAbierto" class="fixed inset-0 z-[55] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="pendientes-mapa-titulo">
       <div class="fixed inset-0 bg-black/50 transition-opacity" aria-hidden="true" @mousedown="cerrarModalMapa" />
       <div class="flex min-h-full items-center justify-center p-4">
-        <div class="relative w-full max-w-5xl rounded-xl bg-white dark:bg-gray-800 shadow-xl border border-gray-200 dark:border-gray-700 overflow-hidden" @click.stop>
-          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <div>
+        <div class="relative w-full max-w-5xl rounded-xl bg-white dark:bg-gray-800 shadow-xl border border-gray-200 dark:border-gray-700" @click.stop>
+          <div class="flex items-start justify-between gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+            <div class="min-w-0">
               <h2 id="pendientes-mapa-titulo" class="text-lg font-semibold text-gray-900 dark:text-gray-100">Mapa · pendientes de pago</h2>
               <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Respetan los filtros y la búsqueda actuales.
+                Nodos, mes de la factura y cantidad de facturas. También se aplican la búsqueda y los filtros de la lista.
                 <template v-if="mapaStats.total_clientes > 0">
                   {{ mapaStats.con_coordenadas }} con pin /
                   {{ mapaStats.total_clientes }} cliente(s) con deuda
@@ -1013,8 +1013,81 @@
                 </template>
               </p>
             </div>
-            <button type="button" class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-400" aria-label="Cerrar mapa" @click="cerrarModalMapa">
+            <button type="button" class="shrink-0 p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-400" aria-label="Cerrar mapa" @click="cerrarModalMapa">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+          <div class="relative z-20 px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex flex-wrap items-end gap-3">
+            <div v-if="nodos.length" class="relative min-w-[180px] flex-1 sm:flex-none sm:w-56">
+              <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-0.5">Nodos</label>
+              <button
+                type="button"
+                class="w-full inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-medium justify-between"
+                @click="mapaNodosOpen = !mapaNodosOpen"
+              >
+                <span class="truncate">{{ mapaNodosLabel }}</span>
+                <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <div
+                v-show="mapaNodosOpen"
+                class="absolute left-0 mt-1 w-64 max-h-56 overflow-y-auto py-1 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 shadow-lg z-30"
+              >
+                <button
+                  type="button"
+                  class="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700"
+                  :class="!mapaNodos.length ? 'text-green-700 dark:text-green-400 font-medium' : 'text-gray-700 dark:text-gray-300'"
+                  @click="limpiarMapaNodos"
+                >
+                  Todos los nodos
+                </button>
+                <label
+                  v-for="n in nodos"
+                  :key="'mapa-nodo-' + n.nodo_id"
+                  class="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    class="rounded border-gray-300 text-sky-600 focus:ring-sky-500"
+                    :checked="mapaNodos.includes(String(n.nodo_id))"
+                    @change="toggleMapaNodo(n.nodo_id)"
+                  >
+                  <span class="truncate">{{ n.descripcion || ('Nodo #' + n.nodo_id) }}</span>
+                </label>
+              </div>
+            </div>
+            <div class="min-w-[140px]">
+              <label for="mapa-mes" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-0.5">Mes</label>
+              <input
+                id="mapa-mes"
+                v-model="mapaMes"
+                type="month"
+                class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"
+                @change="programarRecargaMapa"
+              >
+            </div>
+            <div class="min-w-[160px]">
+              <label for="mapa-cantidad" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-0.5">Cantidad</label>
+              <select
+                id="mapa-cantidad"
+                v-model="mapaCantidad"
+                class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"
+                @change="programarRecargaMapa"
+              >
+                <option value="">Cualquier cantidad</option>
+                <option value="2">2 o más facturas</option>
+                <option value="3">3 o más facturas</option>
+                <option value="4">4 o más facturas</option>
+                <option value="6">6 o más facturas</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              class="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+              @click="limpiarFiltrosMapa"
+            >
+              Limpiar
             </button>
           </div>
           <div v-if="mapaErrorMapa" class="mx-4 mt-3 p-3 rounded-lg bg-red-100 dark:bg-red-900/20 text-red-800 dark:text-red-200 text-sm border border-red-200 dark:border-red-800">
@@ -1196,8 +1269,25 @@ const mapaStats = ref({
   sin_coordenadas: 0,
 });
 const mapaPuntosData = ref([]);
+const mapaNodos = ref([]);
+const mapaNodosOpen = ref(false);
+const mapaMes = ref('');
+const mapaCantidad = ref('');
+const mapaFiltrosListos = ref(false);
+
+const mapaNodosLabel = computed(() => {
+  const ids = mapaNodos.value;
+  if (!ids.length) return 'Todos los nodos';
+  if (ids.length === 1) {
+    const n = props.nodos.find((x) => String(x.nodo_id) === ids[0]);
+    return n ? (n.descripcion || `Nodo #${n.nodo_id}`) : '1 nodo';
+  }
+  return `${ids.length} nodos`;
+});
 
 let pendMapInstance = null;
+let mapaRecargaTimer = null;
+let mapaCargaToken = 0;
 let pendMapMarkers = [];
 let pendMapInfoWindow = null;
 
@@ -1383,8 +1473,16 @@ function construirParamsMapa() {
   };
   const b = (buscar.value || '').trim();
   if (b) p.buscar = b;
-  const nid = (nodoId.value || '').trim();
-  if (nid) p.nodo_id = nid;
+  if (mapaNodos.value.length) {
+    p.nodos = mapaNodos.value.join(',');
+  } else {
+    const nid = (nodoId.value || '').trim();
+    if (nid) p.nodo_id = nid;
+  }
+  const mes = (mapaMes.value || '').trim();
+  if (/^\d{4}-\d{2}$/.test(mes)) p.mes = mes;
+  const cantidad = parseInt(mapaCantidad.value, 10);
+  if (cantidad > 1) p.cantidad_min = String(cantidad);
   appendVista(p);
   appendDeuda(p);
   Object.keys(pf).forEach((k) => {
@@ -2079,6 +2177,10 @@ async function renderMapaPendientes(google, puntos) {
         optimized: true,
       });
       const saldoTxt = fmtMonto(p.saldo_pendiente, p.moneda);
+      const nFact = Number(p.facturas_count || 0);
+      const factTxt = nFact > 0
+        ? `<div class="text-xs text-gray-600 mt-0.5">${nFact} factura${nFact === 1 ? '' : 's'}</div>`
+        : '';
       const dir = (p.direccion || '').trim();
       const detalleHref =
         props.canVerClienteDetalle && props.clienteDetalleTpl
@@ -2089,6 +2191,7 @@ async function renderMapaPendientes(google, puntos) {
         <div class="p-2 min-w-[200px] max-w-[320px]">
           <div class="font-semibold text-gray-900">${escapeHtmlMapa(titulo)}</div>
           <div class="text-sm text-amber-800 mt-1 font-medium">Saldo: ${escapeHtmlMapa(saldoTxt)}</div>
+          ${factTxt}
           ${dir ? `<div class="text-xs text-gray-600 mt-1">${escapeHtmlMapa(dir)}</div>` : ''}
           ${urlUb ? `<a href="${escapeHtmlMapa(urlUb)}" target="_blank" rel="noopener" class="inline-block mt-2 text-sm text-sky-600 hover:underline">Abrir ubicación</a>` : ''}
           ${detalleHref ? `<a href="${escapeHtmlMapa(detalleHref)}" class="inline-block mt-2 ml-2 text-sm text-purple-600 hover:underline">Ver cliente</a>` : ''}
@@ -2108,16 +2211,53 @@ async function renderMapaPendientes(google, puntos) {
   }
 }
 
-async function abrirModalMapa() {
+function sembrarFiltrosMapa() {
+  if (mapaFiltrosListos.value) return;
+  mapaFiltrosListos.value = true;
+  if (nodoId.value) mapaNodos.value = [String(nodoId.value)];
+}
+
+function toggleMapaNodo(id) {
+  const s = String(id);
+  const next = mapaNodos.value.slice();
+  const i = next.indexOf(s);
+  if (i >= 0) next.splice(i, 1);
+  else next.push(s);
+  mapaNodos.value = next;
+  programarRecargaMapa();
+}
+
+function limpiarMapaNodos() {
+  mapaNodos.value = [];
+  mapaNodosOpen.value = false;
+  programarRecargaMapa();
+}
+
+function limpiarFiltrosMapa() {
+  mapaNodos.value = [];
+  mapaMes.value = '';
+  mapaCantidad.value = '';
+  mapaNodosOpen.value = false;
+  programarRecargaMapa();
+}
+
+function programarRecargaMapa() {
+  if (!modalMapaAbierto.value) return;
+  if (mapaRecargaTimer) clearTimeout(mapaRecargaTimer);
+  mapaRecargaTimer = setTimeout(() => {
+    mapaRecargaTimer = null;
+    cargarPuntosMapa();
+  }, 280);
+}
+
+async function cargarPuntosMapa() {
   if (!props.mapPuntosUrl) return;
+  const token = ++mapaCargaToken;
   mapaErrorMapa.value = '';
-  modalMapaAbierto.value = true;
   mapaCargandoPuntos.value = true;
-  mapaPuntosData.value = [];
-  mapaStats.value = { total_clientes: 0, con_coordenadas: 0, sin_coordenadas: 0 };
-  document.body.classList.add('overflow-hidden');
   try {
     const { data } = await axios.get(props.mapPuntosUrl, { params: construirParamsMapa() });
+    if (token !== mapaCargaToken) return;
     mapaPuntosData.value = Array.isArray(data.puntos) ? data.puntos : [];
     mapaStats.value = {
       total_clientes: Number(data.stats_mapa?.total_clientes || 0),
@@ -2125,19 +2265,34 @@ async function abrirModalMapa() {
       sin_coordenadas: Number(data.stats_mapa?.sin_coordenadas || 0),
     };
   } catch (e) {
+    if (token !== mapaCargaToken) return;
     mapaErrorMapa.value = e.response?.data?.message || e.message || 'No se pudo cargar los puntos del mapa.';
+    mapaPuntosData.value = [];
   } finally {
-    mapaCargandoPuntos.value = false;
+    if (token === mapaCargaToken) mapaCargandoPuntos.value = false;
   }
+  if (token !== mapaCargaToken) return;
   await nextTick();
   const key = (props.googleMapsApiKey || '').trim();
   if (!key) return;
   try {
     const google = await loadGoogleMapsPendientes();
+    if (token !== mapaCargaToken) return;
     await renderMapaPendientes(google, mapaPuntosData.value);
   } catch (e) {
+    if (token !== mapaCargaToken) return;
     mapaErrorMapa.value = e.message || 'Error al inicializar Google Maps.';
   }
+}
+
+async function abrirModalMapa() {
+  if (!props.mapPuntosUrl) return;
+  sembrarFiltrosMapa();
+  modalMapaAbierto.value = true;
+  mapaPuntosData.value = [];
+  mapaStats.value = { total_clientes: 0, con_coordenadas: 0, sin_coordenadas: 0 };
+  document.body.classList.add('overflow-hidden');
+  await cargarPuntosMapa();
 }
 
 function cerrarModalMapa() {

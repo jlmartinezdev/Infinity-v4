@@ -405,9 +405,15 @@ class FacturaInternaController extends Controller
             ->select([
                 'fi.cliente_id',
                 DB::raw('SUM(fi.saldo_calc) as sum_saldo'),
+                DB::raw('COUNT(*) as facturas_count'),
                 DB::raw('MAX(fi.moneda) as moneda'),
             ])
             ->groupBy('fi.cliente_id');
+
+        $cantidadMin = (int) $request->input('cantidad_min', 0);
+        if ($cantidadMin > 1) {
+            $grouped->havingRaw('COUNT(*) >= ?', [$cantidadMin]);
+        }
 
         $this->applyPendientesAgrupadoOrden($request, $grouped);
 
@@ -449,6 +455,7 @@ class FacturaInternaController extends Controller
                 'lon' => $coords['lon'],
                 'nombre' => $nombre,
                 'saldo_pendiente' => (float) $r->sum_saldo,
+                'facturas_count' => (int) ($r->facturas_count ?? 0),
                 'moneda' => (string) ($r->moneda ?? 'PYG'),
                 'direccion' => $c?->direccion ?? '',
                 'url_ubicacion' => $url,
@@ -1062,6 +1069,31 @@ class FacturaInternaController extends Controller
     }
 
     /**
+     * @return list<int>
+     */
+    private function nodoIdsDelRequest(Request $request): array
+    {
+        $ids = [];
+        if ($request->filled('nodo_id')) {
+            $id = (int) $request->nodo_id;
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        $extra = $request->input('nodos', '');
+        $partes = is_array($extra) ? $extra : explode(',', (string) $extra);
+        foreach ($partes as $parte) {
+            $id = (int) trim((string) $parte);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * Consulta base: facturas internas pendientes con saldo > 0.
      */
     private function facturasPendientesQuery(Request $request, bool $aplicarDeuda = true)
@@ -1080,12 +1112,20 @@ class FacturaInternaController extends Controller
             });
         }
 
-        if ($request->filled('nodo_id')) {
-            $nodoId = (int) $request->nodo_id;
-            if ($nodoId > 0) {
-                $query->whereHas('cliente.servicios.pool.router', function ($q) use ($nodoId) {
-                    $q->where('nodo_id', $nodoId);
-                });
+        $nodoIds = $this->nodoIdsDelRequest($request);
+        if ($nodoIds !== []) {
+            $query->whereHas('cliente.servicios.pool.router', function ($q) use ($nodoIds) {
+                $q->whereIn('nodo_id', $nodoIds);
+            });
+        }
+
+        if ($request->filled('mes') && preg_match('/^(\d{4})-(\d{2})$/', (string) $request->input('mes'), $mes)) {
+            try {
+                $inicio = Carbon::createFromDate((int) $mes[1], (int) $mes[2], 1)->startOfMonth();
+                $fin = $inicio->copy()->endOfMonth();
+                $query->where('factura_internas.periodo_hasta', '>=', $inicio)
+                    ->where('factura_internas.periodo_desde', '<=', $fin);
+            } catch (\Throwable) {
             }
         }
 
