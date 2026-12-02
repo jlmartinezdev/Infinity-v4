@@ -128,6 +128,20 @@ class HuaweiOnuWebParseTest extends TestCase
         $this->assertSame('AutoConfigured', $payload['fields']['m.Origin']);
     }
 
+    public function test_payload_apagar_ipv6_deja_ipv4(): void
+    {
+        $wan = [
+            'domain' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1',
+        ];
+        $payload = HuaweiOnuWeb::payloadApagarIpv6($wan, 'tok');
+
+        $this->assertStringContainsString('WANPPPConnection.1', $payload['path']);
+        $this->assertStringNotContainsString('Add_', $payload['path']);
+        $this->assertSame('1', $payload['fields']['y.X_HW_IPv4Enable']);
+        $this->assertSame('0', $payload['fields']['y.X_HW_IPv6Enable']);
+        $this->assertSame('tok', $payload['fields']['x.X_HW_Token']);
+    }
+
     public function test_html_es_huawei(): void
     {
         $this->assertTrue(HuaweiOnuWeb::htmlEsHuawei("var ProductName = 'EG8145V5';"));

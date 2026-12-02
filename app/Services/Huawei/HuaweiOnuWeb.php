@@ -183,6 +183,44 @@ class HuaweiOnuWeb
     }
 
     /**
+     * Deja la WAN Internet solo en IPv4. No toca usuario PPPoE, VLAN ni IPv4.
+     *
+     * @return array{domain: string, name: string, service: string, ipv4: bool, ipv6: bool, prefix_origin: string, address_origin: string, prefix_domain: ?string, address_domain: ?string}
+     */
+    public function apagarIpv6(): array
+    {
+        $wans = $this->leerWans();
+        $wan = self::wanInternet($wans);
+        if ($wan === null) {
+            throw new RuntimeException('No se encontró una WAN PPPoE Internet en la web.');
+        }
+        if (! ($wan['ipv6'] ?? false)) {
+            return $wan;
+        }
+
+        $html = $this->get('/html/bbsp/wan/wan.asp');
+        $token = self::tokenDe($html);
+        $payload = self::payloadApagarIpv6($wan, $token);
+        try {
+            $this->http->post($payload['path'], [
+                'form_params' => $payload['fields'],
+                'timeout' => 20,
+            ]);
+        } catch (Throwable) {
+        }
+
+        $despues = $this->esperarIpv6Apagado() ?? $wan;
+        if ($despues['ipv6'] ?? false) {
+            throw new RuntimeException('La web dejó IPv6 encendido en la WAN.');
+        }
+        if (! ($despues['ipv4'] ?? false)) {
+            throw new RuntimeException('La web apagó IPv4 al desactivar IPv6.');
+        }
+
+        return $despues;
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $wans
      * @return array<string, mixed>|null
      */
@@ -285,6 +323,23 @@ class HuaweiOnuWeb
     }
 
     /**
+     * @param  array{domain: string}  $wan
+     * @return array{path: string, fields: array<string, string>}
+     */
+    public static function payloadApagarIpv6(array $wan, string $token): array
+    {
+        return [
+            'path' => '/html/bbsp/wan/complex.cgi?y='.rawurlencode($wan['domain'])
+                .'&RequestFile=html/bbsp/wan/confirmwancfginfo.html',
+            'fields' => [
+                'y.X_HW_IPv4Enable' => '1',
+                'y.X_HW_IPv6Enable' => '0',
+                'x.X_HW_Token' => $token,
+            ],
+        ];
+    }
+
+    /**
      * @return list<array{domain: string, origin: string, prefix: string}>
      */
     public static function parsePrefixAcquire(string $html): array
@@ -358,6 +413,25 @@ class HuaweiOnuWeb
             }
             $ultimo = self::wanInternet($this->leerWans());
             if ($ultimo !== null && self::ipv6ConPd($ultimo)) {
+                return $ultimo;
+            }
+        }
+
+        return $ultimo;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function esperarIpv6Apagado(): ?array
+    {
+        $ultimo = null;
+        for ($i = 0; $i < 6; $i++) {
+            if ($i > 0) {
+                sleep(1);
+            }
+            $ultimo = self::wanInternet($this->leerWans());
+            if ($ultimo !== null && ! ($ultimo['ipv6'] ?? false) && ($ultimo['ipv4'] ?? false)) {
                 return $ultimo;
             }
         }
