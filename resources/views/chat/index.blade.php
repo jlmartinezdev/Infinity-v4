@@ -322,7 +322,7 @@
 .st-enviar { display: inline-flex; align-items: center; gap: 6px; }
 .st-mencion { color: #7dd3fc; font-weight: 600; }
 .bubble.out .st-mencion { color: #e0f2fe; }
-a.st-mencion-cliente { text-decoration: underline; text-underline-offset: 2px; }
+a.st-mencion-cliente, a.st-mencion-pedido { text-decoration: underline; text-underline-offset: 2px; }
 .st-menciones { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(280px, 100%); background: #121c30; border: 1px solid #334155; border-radius: 8px; padding: 4px; max-height: 220px; overflow: auto; z-index: 4; }
 .st-menciones button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; color: #e2e8f0; font: inherit; font-size: 13px; font-weight: 600; text-align: left; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .st-menciones button span { color: #94a3b8; font-size: 11px; font-weight: 400; }

@@ -86,7 +86,7 @@ window.__WHATSAPP_MENSAJES_CONFIG__ = @json($config);
 <script src="{{ asset(mix('js/whatsapp-mensajes.js')) }}" defer></script>
 <script src="{{ asset('js/whatsapp-retomar-pedido.js') }}?v=1" defer></script>
 <script src="{{ asset('js/twemoji.min.js') }}?v=1" defer></script>
-<script src="{{ asset('js/whatsapp-ficha.js') }}?v=6" defer></script>
-<script src="{{ asset('js/whatsapp-encargo.js') }}?v=2" defer></script>
+<script src="{{ asset('js/whatsapp-ficha.js') }}?v=10" defer></script>
+<script src="{{ asset('js/whatsapp-encargo.js') }}?v=3" defer></script>
 @endpush
 @endsection

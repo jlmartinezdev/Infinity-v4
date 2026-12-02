@@ -28307,6 +28307,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       document.addEventListener('click', function (e) {
         if (e.target.closest('.btn-open-pedido-modal')) openModalPedido();
       });
+      if (pedidoSoloId.value) {
+        vista.value = 'lista';
+        var idSolo = Number(pedidoSoloId.value);
+        if (expandedPedidos.value.indexOf(idSolo) === -1) expandedPedidos.value.push(idSolo);
+      }
     });
     (0,vue__WEBPACK_IMPORTED_MODULE_0__.onUnmounted)(function () {
       var _mqlVistaDesktop2;
@@ -28317,6 +28322,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
 
     // Filtrar por búsqueda, estado, cliente, fechas, instalación y descartados (todo client-side)
+    var pedidoSoloId = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(function () {
+      var raw = new URLSearchParams(window.location.search).get('pedido') || '';
+      return /^\d+$/.test(raw) ? raw : '';
+    }());
     var pedidosOverrides = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)({});
     var pedidosFiltrados = (0,vue__WEBPACK_IMPORTED_MODULE_0__.computed)(function () {
       var _buscar$value;
@@ -28324,6 +28333,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var ov = pedidosOverrides.value[p.pedido_id];
         return ov ? _objectSpread(_objectSpread({}, p), ov) : p;
       });
+      if (pedidoSoloId.value) {
+        var solo = String(pedidoSoloId.value);
+        return list.filter(function (p) {
+          return String(p.pedido_id) === solo;
+        });
+      }
 
       // Filtro por estado_id (estado actual del pedido)
       if (formEstadoId.value && formEstadoId.value !== 'todos') {

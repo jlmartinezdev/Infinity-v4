@@ -298,6 +298,9 @@ if (cfg) {
             if (!baseCliente) return coincidencia;
             return '<a class="st-mencion st-mencion-cliente" href="' + escapar(baseCliente + '/' + id + '/detalle') + '" target="_blank" rel="noopener">' + nombre + '</a>';
         });
+        html = html.replace(/@\[pedido:(\d+)\|([^\]]+)\]/g, (coincidencia, id, nombre) => {
+            return '<a class="st-mencion st-mencion-pedido" href="' + escapar('/pedidos?pedido=' + id + '&vista=lista') + '" target="_blank" rel="noopener">' + nombre + '</a>';
+        });
         nombres.forEach((nombre) => {
             const marca = '@' + escapar(nombre);
             html = html.split(marca).join('<span class="st-mencion">' + marca + '</span>');

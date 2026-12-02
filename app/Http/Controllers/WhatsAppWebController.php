@@ -1895,7 +1895,7 @@ class WhatsAppWebController extends Controller
             return null;
         }
 
-        $detalle = 'Abrir el pedido #'.$pedido->pedido_id.' de este número.';
+        $detalle = 'Ver solo el pedido #'.$pedido->pedido_id.' en la lista.';
         if ($pedido->espera_ampliacion_red) {
             $detalle .= ' En espera de red.';
         }
@@ -1907,7 +1907,7 @@ class WhatsAppWebController extends Controller
             'id' => (int) $pedido->pedido_id,
             'label' => 'Pedido asociado',
             'descripcion' => $detalle,
-            'url' => route('pedidos.edit', $pedido),
+            'url' => route('pedidos.index', ['pedido' => $pedido->pedido_id, 'vista' => 'lista']),
         ];
     }
 

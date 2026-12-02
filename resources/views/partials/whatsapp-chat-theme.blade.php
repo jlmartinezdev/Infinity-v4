@@ -6,7 +6,7 @@
  */
 ?>
 <style>
-.wa-app, .wa-ficha, .wa-chat-menu {
+.wa-app, .wa-ficha, .wa-chat-menu, .wa-mencion {
   --wa-border: #e9edef;
   --wa-sidebar: #ffffff;
   --wa-header: #f0f2f5;
@@ -40,7 +40,7 @@
   color: var(--wa-text);
 }
 
-html.dark .wa-app, html.dark .wa-ficha, html.dark .wa-chat-menu {
+html.dark .wa-app, html.dark .wa-ficha, html.dark .wa-chat-menu, html.dark .wa-mencion {
   --wa-border: #2a3942;
   --wa-sidebar: #111b21;
   --wa-header: #202c33;
@@ -401,7 +401,7 @@ html.dark .wa-ficha-bad { color: #fecdd3; background: rgba(234, 0, 56, 0.2); }
 
 .wa-chat-menu {
   position: fixed;
-  z-index: 40;
+  z-index: 70;
   display: none;
   min-width: 300px;
   max-width: 360px;
@@ -454,6 +454,94 @@ html.dark .wa-ficha-bad { color: #fecdd3; background: rgba(234, 0, 56, 0.2); }
 html.dark .wa-chat-menu .wa-chat-menu-danger,
 html.dark .wa-chat-menu .wa-chat-menu-danger .wa-chat-menu-desc { color: #fecdd3; }
 html.dark .wa-chat-menu .wa-chat-menu-danger .wa-chat-menu-ico { background: rgba(254, 205, 211, 0.12); }
+
+.wa-mencion {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.wa-mencion[hidden],
+.wa-mencion [hidden] { display: none !important; }
+.wa-mencion-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: min(560px, calc(100vh - 32px));
+  border: 1px solid var(--wa-border);
+  border-radius: 14px;
+  background: var(--wa-header);
+  color: var(--wa-text);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+.wa-mencion-head, .wa-mencion-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.wa-mencion-head { border-bottom: 1px solid var(--wa-border); }
+.wa-mencion-pie { border-top: 1px solid var(--wa-border); }
+.wa-mencion-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.wa-mencion-sub, .wa-mencion-nota { margin: 0; color: var(--wa-muted); font-size: 12px; line-height: 1.4; }
+.wa-mencion-cuerpo { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.wa-mencion-buscar, .wa-mencion-texto {
+  width: 100%;
+  border: 1px solid var(--wa-border);
+  border-radius: 10px;
+  background: var(--wa-input);
+  color: var(--wa-text);
+  font: inherit;
+}
+.wa-mencion-buscar { padding: 9px 12px; }
+.wa-mencion-texto { min-height: 110px; padding: 10px 12px; resize: vertical; }
+.wa-mencion-buscar:focus, .wa-mencion-texto:focus { outline: 2px solid var(--wa-accent); outline-offset: 1px; }
+.wa-mencion-lista { display: flex; min-height: 180px; flex-direction: column; gap: 4px; overflow: auto; }
+.wa-mencion-lista button, .wa-mencion-sec, .wa-mencion-enviar {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wa-mencion-lista button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+}
+.wa-mencion-lista button:hover, .wa-mencion-lista button.is-on { background: var(--wa-row-hover); }
+.wa-mencion-lista button b { font-size: 13px; font-weight: 650; }
+.wa-mencion-lista button span, .wa-mencion-vacio { color: var(--wa-muted); font-size: 11px; }
+.wa-mencion-chip {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--wa-chip);
+  color: var(--wa-chip-fg);
+  font-size: 12px;
+}
+.wa-mencion-error { margin: 0; color: #9f1239; font-size: 12px; }
+html.dark .wa-mencion-error { color: #fecdd3; }
+.wa-mencion-sec, .wa-mencion-enviar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.wa-mencion-enviar { background: var(--wa-send-bg); color: var(--wa-send-fg); }
+.wa-mencion-enviar:disabled { opacity: 0.55; cursor: default; }
+.wa-mencion-ok { margin: 0; font-size: 14px; }
 
 .wa-app .wa-bubble { border-radius: 7.5px; color: var(--wa-text); }
 .wa-app .wa-bubble-out { background: var(--wa-bubble-out); border-top-right-radius: 0; }

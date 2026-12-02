@@ -16,7 +16,8 @@
 
     var estilo = document.createElement('style');
     estilo.textContent = ''
-        + '#wa-encargo{position:fixed;z-index:40;display:flex;align-items:center;gap:8px;padding:6px 12px;background:#0b141a;border-bottom:1px solid #2a3942;color:#e9edef;font:13px/1.3 system-ui,sans-serif;box-sizing:border-box}'
+        + '#wa-encargo{position:fixed;z-index:20;display:flex;align-items:center;gap:8px;padding:6px 12px;background:#0b141a;border-bottom:1px solid #2a3942;color:#e9edef;font:13px/1.3 system-ui,sans-serif;box-sizing:border-box}'
+        + 'html.wa-menu-abierto #wa-encargo{visibility:hidden}'
         + '#wa-encargo[hidden]{display:none}'
         + '#wa-encargo p{margin:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
         + '#wa-encargo-acciones{display:flex;gap:6px;flex:none}'
@@ -73,6 +74,10 @@
         } else {
             texto.textContent = 'Se encarga ' + enc.nombre;
         }
+        var modo = !enc ? 'libre' : (enc.mio ? 'mio' : ('otro:' + enc.nombre));
+        if (!cfg.puedeEditar) modo += ':lectura';
+        if (barra.dataset.modo === modo) return;
+        barra.dataset.modo = modo;
         acciones.innerHTML = '';
         if (!cfg.puedeEditar) return;
         if (!enc) {

@@ -945,6 +945,10 @@ const props = defineProps({
     mostrarInstaladosInitial: { type: String, default: '1' },
 });
 
+const pedidoSoloId = ref((() => {
+    const raw = new URLSearchParams(window.location.search).get('pedido') || '';
+    return /^\d+$/.test(raw) ? raw : '';
+})());
 const buscar = ref('');
 const modalPedidoOpen = ref(false);
 const modalFactibilidadOpen = ref(false);
@@ -1166,6 +1170,13 @@ onMounted(() => {
     document.addEventListener('click', (e) => {
         if (e.target.closest('.btn-open-pedido-modal')) openModalPedido();
     });
+    if (pedidoSoloId.value) {
+        vista.value = 'lista';
+        const id = Number(pedidoSoloId.value);
+        if (!expandedPedidos.value.includes(id)) {
+            expandedPedidos.value.push(id);
+        }
+    }
 });
 
 onUnmounted(() => {
@@ -1183,6 +1194,11 @@ const pedidosFiltrados = computed(() => {
         const ov = pedidosOverrides.value[p.pedido_id];
         return ov ? { ...p, ...ov } : p;
     });
+
+    if (pedidoSoloId.value) {
+        const solo = String(pedidoSoloId.value);
+        return list.filter((p) => String(p.pedido_id) === solo);
+    }
 
     // Filtro por estado_id (estado actual del pedido)
     if (formEstadoId.value && formEstadoId.value !== 'todos') {

@@ -3,6 +3,12 @@
 @section('title', 'Lista de pedidos')
 
 @section('content')
+@if(request()->filled('pedido') && ctype_digit((string) request('pedido')))
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-900 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-100">
+        <p>Mostrando solo el pedido <span class="font-semibold">#{{ request('pedido') }}</span>.</p>
+        <a href="{{ route('pedidos.index') }}" class="font-semibold text-purple-700 underline dark:text-purple-300">Ver todos los pedidos</a>
+    </div>
+@endif
 <div id="pedidos-app"></div>
 
 <script>
