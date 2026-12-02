@@ -108,15 +108,20 @@ if (cfg) {
     function horaCorta(iso) {
         if (!iso) return '';
         const fecha = new Date(iso);
-        return fecha.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
+        return fecha.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     }
 
     function dia(iso) {
         if (!iso) return '';
         const fecha = new Date(iso);
         const hoy = new Date();
-        const texto = fecha.toLocaleDateString('es-PY', { day: 'numeric', month: 'long' });
-        return fecha.toDateString() === hoy.toDateString() ? 'Hoy, ' + texto : texto;
+        const ayer = new Date();
+        ayer.setDate(hoy.getDate() - 1);
+        if (fecha.toDateString() === hoy.toDateString()) return 'Hoy';
+        if (fecha.toDateString() === ayer.toDateString()) return 'Ayer';
+        const opciones = { day: 'numeric', month: 'long' };
+        if (fecha.getFullYear() !== hoy.getFullYear()) opciones.year = 'numeric';
+        return fecha.toLocaleDateString('es-PY', opciones);
     }
 
     function peso(bytes) {
@@ -225,7 +230,7 @@ if (cfg) {
         if (!iso) return '';
         const fecha = new Date(iso);
         const diaMes = fecha.toLocaleDateString('es-PY', { day: '2-digit', month: '2-digit' });
-        const hora = fecha.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
+        const hora = fecha.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
         return diaMes + ', ' + hora;
     }
 
@@ -250,18 +255,25 @@ if (cfg) {
             : '';
         const cuerpo = htmlLinea(mensaje, propio);
         const pedido = htmlPedido(mensaje);
+        const pie = cuerpo ? '' : '<div class="st-linea st-linea-hora">' + htmlPie(mensaje, propio) + '</div>';
+        const burbuja = '<div class="bubble ' + (propio ? 'out' : 'in') + (pedido ? ' accion' : '') + '">' + cuerpo + htmlAdjunto(mensaje) + pedido + pie + '</div>';
         if (propio) {
             return separador
                 + '<article class="msg out" data-mensaje="' + mensaje.id + '"><div class="msg-col">'
-                + '<div class="msg-meta"><span class="st-hora">' + escapar(horaLarga(mensaje.creado_at)) + '</span><span class="tu">Tú</span></div>'
-                + '<div class="bubble out' + (pedido ? ' accion' : '') + '">' + cuerpo + htmlAdjunto(mensaje) + pedido + '</div>'
+                + burbuja
                 + '</div></article>';
         }
+        const grupo = actual && actual.tipo === 'grupo';
+        const sigue = anterior
+            && !separador
+            && Number(anterior.usuario_id) === Number(mensaje.usuario_id);
+        const meta = grupo && !sigue
+            ? '<div class="msg-meta"><span class="name">' + escapar(mensaje.autor) + '</span></div>'
+            : '';
         return separador
-            + '<article class="msg" data-mensaje="' + mensaje.id + '">'
-            + '<span class="st-av">' + escapar(iniciales(mensaje.autor)) + '</span>'
-            + '<div><div class="msg-meta"><span class="name">' + escapar(mensaje.autor) + '</span><span class="st-hora">' + escapar(horaLarga(mensaje.creado_at)) + '</span></div>'
-            + '<div class="bubble in' + (pedido ? ' accion' : '') + '">' + cuerpo + htmlAdjunto(mensaje) + pedido + '</div></div></article>';
+            + '<article class="msg" data-mensaje="' + mensaje.id + '"><div>'
+            + meta
+            + burbuja + '</div></article>';
     }
 
     function leidoPorOtros(mensaje) {
@@ -335,11 +347,14 @@ if (cfg) {
         return '<span class="st-checks' + (leido ? ' leido' : '') + '" title="' + (leido ? 'Leído' : 'Enviado') + '">' + marca + (leido ? marca : '') + '</span>';
     }
 
+    function htmlPie(mensaje, propio) {
+        return '<span class="st-pie"><time class="st-hora">' + escapar(horaCorta(mensaje.creado_at)) + '</time>'
+            + (propio ? htmlChecks(mensaje) : '') + '</span>';
+    }
+
     function htmlLinea(mensaje, propio) {
-        const texto = mensaje.cuerpo ? '<p>' + marcarMenciones(mensaje.cuerpo) + '</p>' : '';
-        const checks = propio ? htmlChecks(mensaje) : '';
-        if (!texto && !checks) return '';
-        return '<div class="st-linea">' + (texto || '<p></p>') + checks + '</div>';
+        if (!mensaje.cuerpo) return '';
+        return '<div class="st-linea"><p>' + marcarMenciones(mensaje.cuerpo) + '</p>' + htmlPie(mensaje, propio) + '</div>';
     }
 
     function pintarMensajes(conservar) {

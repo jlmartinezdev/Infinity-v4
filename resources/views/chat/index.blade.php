@@ -262,10 +262,9 @@
 .st-icon:hover { background: var(--s800); color: #fff; }
 #chat-volver { display: none; }
 #chat-vacio, .st-vacio { margin: auto; color: var(--muted); text-align: center; padding: 24px; font-size: 13px; }
-#chat-hilo { flex: 1; overflow: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 16px; }
-.st-dia { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; }
-.st-dia::before, .st-dia::after { content: ""; flex: 1; border-top: 1px solid rgba(30,41,59,.6); }
-.st-dia span { background: var(--s850); border: 1px solid rgba(30,41,59,.7); border-radius: 999px; padding: 4px 12px; }
+#chat-hilo { flex: 1; overflow: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 3px; }
+.st-dia { display: flex; justify-content: center; margin: 10px 0 6px; }
+.st-dia span { background: rgba(15,23,42,.78); color: #e2e8f0; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600; box-shadow: 0 1px 1px rgba(0,0,0,.18); }
 .msg { display: flex; gap: 12px; max-width: 640px; }
 .msg.out { align-self: flex-end; }
 .msg-col { display: flex; flex-direction: column; align-items: flex-end; }
@@ -277,7 +276,9 @@
 .bubble.out { background: #2563eb; color: #fff; border-top-right-radius: 4px; }
 .bubble p { margin: 0; white-space: pre-wrap; }
 .st-linea { display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; }
-.st-linea p { flex: 1; }
+.st-linea p { flex: 1; min-width: 0; }
+.st-linea-hora { margin-top: 4px; }
+.st-pie { display: inline-flex; align-items: center; gap: 3px; flex: none; margin-left: 8px; }
 .st-checks { display: inline-flex; flex: none; }
 .st-checks svg { width: 14px; height: 14px; fill: rgba(255,255,255,.72); }
 .st-checks.leido svg { fill: #7dd3fc; }
@@ -288,7 +289,9 @@
 .st-banner strong { display: block; color: #fcd34d; font-size: 12px; }
 .st-banner span { color: #cbd5e1; font-size: 11px; }
 .st-resolver { border: 0; border-radius: 4px; background: #f59e0b; color: #0f172a; font-weight: 700; font-size: 11px; padding: 4px 10px; cursor: pointer; }
-.st-hora { font-size: 10px; color: #64748b; }
+.st-hora { font-size: 11px; line-height: 1; font-weight: 500; color: rgba(148,163,184,.95); white-space: nowrap; }
+.bubble.out .st-hora { color: rgba(255,255,255,.78); }
+.bubble.accion .st-hora { color: #94a3b8; }
 .st-adjunto { color: #bae6fd; font-size: 13px; font-weight: 600; }
 .st-img-caja { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; max-width: 100%; }
 .bubble.out .st-img-caja { align-items: flex-end; }
