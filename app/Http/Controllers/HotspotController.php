@@ -76,6 +76,8 @@ class HotspotController extends Controller
         $perfiles = null;
         $planesVenta = collect();
         $ventasGigas = collect();
+        $resumenVentas = null;
+        $mostrarFormPlan = false;
         $planEditar = null;
         $nodosOnu = collect();
         $onuMasivo = null;
@@ -94,10 +96,18 @@ class HotspotController extends Controller
         } elseif ($vista === 'perfiles') {
             $perfiles = $this->datosPerfiles($request);
         } elseif ($vista === 'planes') {
-            $planesVenta = HotspotPlan::query()->withCount('ventas')->orderBy('orden')->orderBy('precio')->orderBy('gigas')->get();
-            $ventasGigas = HotspotVenta::query()->with('plan')->orderByDesc('id')->limit(30)->get();
+            $planesVenta = HotspotPlan::query()
+                ->withCount([
+                    'ventas',
+                    'ventas as ventas_pagadas_count' => fn ($q) => $q->where('estado', HotspotVenta::PAGADO),
+                ])
+                ->orderBy('orden')->orderBy('precio')->orderBy('gigas')
+                ->get();
+            $ventasGigas = HotspotVenta::query()->with(['plan', 'cliente'])->orderByDesc('id')->limit(30)->get();
             $planId = (int) $request->query('plan', 0);
             $planEditar = $planId > 0 ? $planesVenta->first(fn (HotspotPlan $plan) => (int) $plan->getKey() === $planId) : null;
+            $mostrarFormPlan = $planEditar !== null || $request->query('plan') === 'nuevo';
+            $resumenVentas = $this->resumenVentasGigas();
         } elseif ($vista === 'onus') {
             $nodosOnu = Nodo::query()->orderBy('descripcion')->get(['nodo_id', 'descripcion']);
             $masivoOnu = app(HotspotOnuMasivoService::class);
@@ -316,12 +326,41 @@ class HotspotController extends Controller
             'planesVenta' => $planesVenta,
             'ventasGigas' => $ventasGigas,
             'planEditar' => $planEditar,
+            'resumenVentas' => $resumenVentas,
+            'mostrarFormPlan' => $mostrarFormPlan,
             'nodosOnu' => $nodosOnu,
             'onuMasivo' => $onuMasivo,
             'onuAptos' => $onuAptos,
             'onuNoAptos' => $onuNoAptos,
             'nodoOnuId' => (int) $request->query('nodo_id', 0),
         ]);
+    }
+
+    /**
+     * Cobrado hoy y en el mes (ventas pagadas) y pagos que quedaron sin completar en las últimas 24 h.
+     *
+     * @return array{hoy: array{cantidad: int, monto: int}, mes: array{cantidad: int, monto: int}, pendientes: int}
+     */
+    private function resumenVentasGigas(): array
+    {
+        $pagadasDesde = function ($desde): array {
+            $fila = HotspotVenta::query()
+                ->where('estado', HotspotVenta::PAGADO)
+                ->whereRaw('COALESCE(pagado_at, created_at) >= ?', [$desde])
+                ->selectRaw('COUNT(*) AS cantidad, COALESCE(SUM(monto), 0) AS monto')
+                ->first();
+
+            return ['cantidad' => (int) ($fila->cantidad ?? 0), 'monto' => (int) ($fila->monto ?? 0)];
+        };
+
+        return [
+            'hoy' => $pagadasDesde(now()->startOfDay()),
+            'mes' => $pagadasDesde(now()->startOfMonth()),
+            'pendientes' => HotspotVenta::query()
+                ->where('estado', HotspotVenta::PENDIENTE)
+                ->where('created_at', '>=', now()->subDay())
+                ->count(),
+        ];
     }
 
     /**

@@ -113,6 +113,54 @@
     .hsd-sync.is-ok { background: #dcfce7; color: #166534; }
     .hsd-sync.is-off { background: #f3f4f6; color: #4b5563; }
     .hsd-sync.is-error { background: #fee2e2; color: #991b1b; }
+    .hsd-sync.is-warn { background: #fef3c7; color: #92400e; }
+    html.dark .hsd-sync.is-warn { background: rgba(120, 53, 15, 0.45); color: #fde68a; }
+    .hsd-plan {
+        display: flex;
+        flex-direction: column;
+        padding: 1rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        background: #f9fafb;
+    }
+    .hsd-plan > div:last-child { margin-top: auto; }
+    .hsd-plan.is-oculto { opacity: 0.6; }
+    .hsd-plan.is-editando { border-color: #9333ea; box-shadow: 0 0 0 1px #9333ea; }
+    .hsd-plan-gigas {
+        margin-top: 0.75rem;
+        font-size: 1.875rem;
+        line-height: 1.1;
+        font-weight: 700;
+        color: #6b21a8;
+        font-variant-numeric: tabular-nums;
+    }
+    .hsd-plan-precio {
+        margin-top: 0.25rem;
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: #111827;
+        font-variant-numeric: tabular-nums;
+    }
+    .hsd-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        background: #ede9fe;
+        color: #5b21b6;
+        font-size: 0.75rem;
+        white-space: nowrap;
+    }
+    .hsd-plan-form { border-color: #c084fc; }
+    html.dark .hsd-plan {
+        border-color: #374151;
+        background: rgba(17, 24, 39, 0.45);
+    }
+    html.dark .hsd-plan.is-editando { border-color: #a855f7; box-shadow: 0 0 0 1px #a855f7; }
+    html.dark .hsd-plan-gigas { color: #d8b4fe; }
+    html.dark .hsd-plan-precio { color: #f3f4f6; }
+    html.dark .hsd-chip { background: rgba(107, 33, 168, 0.35); color: #e9d5ff; }
+    html.dark .hsd-plan-form { border-color: #7e22ce; }
     html.dark .hsd-sync.is-ok { background: rgba(20, 83, 45, 0.45); color: #bbf7d0; }
     html.dark .hsd-sync.is-off { background: #374151; color: #d1d5db; }
     html.dark .hsd-sync.is-error { background: rgba(127, 29, 29, 0.45); color: #fecaca; }
