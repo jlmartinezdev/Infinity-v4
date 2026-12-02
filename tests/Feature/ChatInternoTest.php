@@ -339,6 +339,49 @@ class ChatInternoTest extends TestCase
         $this->assertFalse($chat->esImagenVista('image/svg+xml'));
     }
 
+    public function test_el_chat_busca_un_cliente_para_mencionar(): void
+    {
+        Schema::create('clientes', function (Blueprint $table) {
+            $table->increments('cliente_id');
+            $table->string('nombre')->nullable();
+            $table->string('apellido')->nullable();
+            $table->string('cedula')->nullable();
+            $table->string('telefono')->nullable();
+            $table->string('estado')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('servicios', function (Blueprint $table) {
+            $table->increments('servicio_id');
+            $table->unsignedInteger('cliente_id');
+            $table->string('alias')->nullable();
+            $table->string('estado')->nullable();
+        });
+        DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', function (...$partes) {
+            return implode('', $partes);
+        }, -1);
+
+        DB::table('clientes')->insert([
+            'cliente_id' => 15,
+            'nombre' => 'Rosa',
+            'apellido' => 'Benitez',
+            'cedula' => '4567890',
+            'estado' => 'activo',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $ana = User::query()->find(1);
+        $this->actingAs($ana)->getJson('/chat/clientes?q=r')->assertOk()->assertJsonPath('clientes', []);
+        $this->actingAs($ana)->getJson('/chat/clientes?q=rosa')
+            ->assertOk()
+            ->assertJsonPath('clientes.0.id', 15)
+            ->assertJsonPath('clientes.0.nombre', 'Rosa Benitez')
+            ->assertJsonPath('clientes.0.cedula', '4567890');
+        $this->actingAs($ana)->getJson('/chat/clientes?q=4567890')
+            ->assertOk()
+            ->assertJsonPath('clientes.0.id', 15);
+    }
+
     private function usuario(int $id, string $nombre, int $rolId, ?int $clienteId = null, array $permisos = []): void
     {
         DB::table('users')->insert([

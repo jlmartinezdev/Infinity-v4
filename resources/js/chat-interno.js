@@ -18,6 +18,7 @@ if (cfg) {
     const btnArchivo = document.getElementById('chat-btn-archivo');
     const btnImagen = document.getElementById('chat-btn-imagen');
     const btnMencion = document.getElementById('chat-btn-mencion');
+    const btnCliente = document.getElementById('chat-btn-cliente');
     const menciones = document.getElementById('chat-menciones');
     const accion = document.getElementById('chat-accion');
     const accionBtn = document.getElementById('chat-accion-btn');
@@ -50,6 +51,10 @@ if (cfg) {
     let canalHilo = null;
     let filtro = '';
     let mencionIndice = 0;
+    let modoMencion = null;
+    let clientesHallados = [];
+    let clienteTimer = null;
+    let clienteBusqueda = 0;
     let menuMensaje = null;
     let menuConfirma = false;
     let enviando = false;
@@ -288,6 +293,11 @@ if (cfg) {
             .filter(Boolean)
             .sort((a, b) => b.length - a.length);
         let html = escapar(valor);
+        const baseCliente = (cfg.urls && cfg.urls.clienteDetalle) || '';
+        html = html.replace(/@\[cliente:(\d+)\|([^\]]+)\]/g, (coincidencia, id, nombre) => {
+            if (!baseCliente) return coincidencia;
+            return '<a class="st-mencion st-mencion-cliente" href="' + escapar(baseCliente + '/' + id + '/detalle') + '" target="_blank" rel="noopener">' + nombre + '</a>';
+        });
         nombres.forEach((nombre) => {
             const marca = '@' + escapar(nombre);
             html = html.split(marca).join('<span class="st-mencion">' + marca + '</span>');
@@ -306,13 +316,23 @@ if (cfg) {
         return match ? match[2] : null;
     }
 
+    function consultaCliente() {
+        const hasta = texto.value.slice(0, texto.selectionStart);
+        const match = hasta.match(/(^|\s)#([^#@\n]*)$/);
+        return match ? match[2] : null;
+    }
+
     function cerrarMenciones() {
         menciones.classList.add('hidden');
         menciones.innerHTML = '';
         mencionIndice = 0;
+        modoMencion = null;
+        clientesHallados = [];
+        clienteBusqueda += 1;
     }
 
     function pintarMenciones(consulta) {
+        modoMencion = 'staff';
         const q = String(consulta || '').toLowerCase();
         const personas = personasMencionables().filter((persona) => persona.name.toLowerCase().includes(q));
         if (!personas.length) {
@@ -339,6 +359,66 @@ if (cfg) {
         texto.focus();
         texto.setSelectionRange(cursor, cursor);
         cerrarMenciones();
+    }
+
+    function insertarCliente(id, nombre) {
+        const limpio = String(nombre || 'Cliente').replace(/[\]|@#\r\n]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Cliente';
+        const pos = texto.selectionStart;
+        const hasta = texto.value.slice(0, pos);
+        const resto = texto.value.slice(pos);
+        const match = hasta.match(/(^|\s)#([^#@\n]*)$/);
+        const base = match ? hasta.slice(0, match.index + match[1].length) : hasta + (hasta && !/\s$/.test(hasta) ? ' ' : '');
+        const pieza = '@[cliente:' + id + '|' + limpio + '] ';
+        texto.value = base + pieza + resto;
+        const cursor = (base + pieza).length;
+        texto.focus();
+        texto.setSelectionRange(cursor, cursor);
+        cerrarMenciones();
+    }
+
+    function pintarClientes() {
+        modoMencion = 'cliente';
+        if (!clientesHallados.length) {
+            menciones.innerHTML = '<p class="st-meta" style="padding:8px 10px">Ningún cliente coincide.</p>';
+            menciones.classList.remove('hidden');
+            return;
+        }
+        if (mencionIndice >= clientesHallados.length) mencionIndice = 0;
+        menciones.innerHTML = clientesHallados.map((cliente, indice) => {
+            const extra = cliente.cedula ? '<span>CI ' + escapar(cliente.cedula) + ' · #' + cliente.id + '</span>' : '<span>#' + cliente.id + '</span>';
+            return '<button type="button" role="option" class="' + (indice === mencionIndice ? 'activa' : '') + '" data-cliente="' + cliente.id + '" data-nombre="' + encodeURIComponent(cliente.nombre) + '"><b>' + escapar(cliente.nombre) + '</b>' + extra + '</button>';
+        }).join('');
+        menciones.classList.remove('hidden');
+    }
+
+    function programarBusquedaCliente(consulta) {
+        modoMencion = 'cliente';
+        window.clearTimeout(clienteTimer);
+        const q = String(consulta || '').trim();
+        if (q.length < 2) {
+            clientesHallados = [];
+            menciones.innerHTML = '<p class="st-meta" style="padding:8px 10px">Escribí el nombre, la cédula o el número.</p>';
+            menciones.classList.remove('hidden');
+            return;
+        }
+        const ticket = clienteBusqueda + 1;
+        clienteBusqueda = ticket;
+        clienteTimer = window.setTimeout(async () => {
+            try {
+                const res = await fetch(cfg.urls.clientes + '?q=' + encodeURIComponent(q), { headers: headers(false) });
+                if (ticket !== clienteBusqueda) return;
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                if (ticket !== clienteBusqueda) return;
+                clientesHallados = Array.isArray(data.clientes) ? data.clientes : [];
+                mencionIndice = 0;
+                pintarClientes();
+            } catch (e) {
+                if (ticket !== clienteBusqueda) return;
+                menciones.innerHTML = '<p class="st-meta" style="padding:8px 10px">No se pudo buscar.</p>';
+                menciones.classList.remove('hidden');
+            }
+        }, 180);
     }
 
     function htmlChecks(mensaje) {
@@ -912,13 +992,39 @@ if (cfg) {
         mencionIndice = 0;
         pintarMenciones(consultaMencion() || '');
     });
+    btnCliente.addEventListener('click', () => {
+        const pos = texto.selectionStart;
+        const hasta = texto.value.slice(0, pos);
+        if (!/(^|\s)#[^#@\n]*$/.test(hasta)) {
+            const prefijo = hasta && !/\s$/.test(hasta) ? ' #' : '#';
+            texto.value = hasta + prefijo + texto.value.slice(pos);
+            const cursor = pos + prefijo.length;
+            texto.focus();
+            texto.setSelectionRange(cursor, cursor);
+        } else {
+            texto.focus();
+        }
+        mencionIndice = 0;
+        programarBusquedaCliente(consultaCliente() || '');
+    });
     menciones.addEventListener('mousedown', (evento) => evento.preventDefault());
     menciones.addEventListener('click', (evento) => {
+        const cliente = evento.target.closest('[data-cliente]');
+        if (cliente) {
+            insertarCliente(cliente.dataset.cliente, decodeURIComponent(cliente.dataset.nombre || ''));
+            return;
+        }
         const boton = evento.target.closest('[data-mencion]');
         if (!boton) return;
         insertarMencion(decodeURIComponent(boton.dataset.mencion));
     });
     texto.addEventListener('input', () => {
+        const cliente = consultaCliente();
+        if (cliente !== null) {
+            mencionIndice = 0;
+            programarBusquedaCliente(cliente);
+            return;
+        }
         const consulta = consultaMencion();
         if (consulta === null) cerrarMenciones();
         else {
@@ -928,7 +1034,7 @@ if (cfg) {
     });
     document.addEventListener('click', (evento) => {
         if (menciones.classList.contains('hidden')) return;
-        if (evento.target === texto || evento.target.closest('#chat-btn-mencion') || menciones.contains(evento.target)) return;
+        if (evento.target === texto || evento.target.closest('#chat-btn-mencion, #chat-btn-cliente') || menciones.contains(evento.target)) return;
         cerrarMenciones();
     });
 
@@ -972,13 +1078,16 @@ if (cfg) {
             mencionIndice = evento.key === 'ArrowDown'
                 ? (mencionIndice + 1) % total
                 : (mencionIndice - 1 + total) % total;
-            pintarMenciones(consultaMencion() || '');
+            if (modoMencion === 'cliente') pintarClientes();
+            else pintarMenciones(consultaMencion() || '');
             return;
         }
         if (abierta && (evento.key === 'Enter' || evento.key === 'Tab')) {
             evento.preventDefault();
             const activa = menciones.querySelector('button.activa') || menciones.querySelector('button');
-            if (activa) insertarMencion(decodeURIComponent(activa.dataset.mencion));
+            if (!activa) return;
+            if (activa.dataset.cliente) insertarCliente(activa.dataset.cliente, decodeURIComponent(activa.dataset.nombre || ''));
+            else insertarMencion(decodeURIComponent(activa.dataset.mencion));
             return;
         }
         if (abierta && evento.key === 'Escape') {

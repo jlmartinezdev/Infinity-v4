@@ -81,6 +81,9 @@
                             <button type="button" id="chat-btn-mencion" class="st-icon" title="Mencionar personal">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>
                             </button>
+                            <button type="button" id="chat-btn-cliente" class="st-icon" title="Mencionar cliente">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 9 11Zm0 1.5c-2.8 0-6 1.4-6 3.5V18h8.2a6.4 6.4 0 0 1-.2-1.5A6.5 6.5 0 0 1 16.5 10 6.4 6.4 0 0 1 18 10.2V8.5c0-2.1-3.2-3.5-6-3.5Z"/><path d="M16.5 12a4.5 4.5 0 1 0 4.5 4.5 4.5 4.5 0 0 0-4.5-4.5Zm2.1 4.9h-1.4v1.4h-1.4v-1.4h-1.4v-1.4h1.4v-1.4h1.4v1.4h1.4Z"/></svg>
+                            </button>
                             <span class="st-sep"></span>
                             <button type="button" id="chat-accion-btn" class="st-requiere" aria-pressed="false">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -319,6 +322,7 @@
 .st-enviar { display: inline-flex; align-items: center; gap: 6px; }
 .st-mencion { color: #7dd3fc; font-weight: 600; }
 .bubble.out .st-mencion { color: #e0f2fe; }
+a.st-mencion-cliente { text-decoration: underline; text-underline-offset: 2px; }
 .st-menciones { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(280px, 100%); background: #121c30; border: 1px solid #334155; border-radius: 8px; padding: 4px; max-height: 220px; overflow: auto; z-index: 4; }
 .st-menciones button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; color: #e2e8f0; font: inherit; font-size: 13px; font-weight: 600; text-align: left; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .st-menciones button span { color: #94a3b8; font-size: 11px; font-weight: 400; }

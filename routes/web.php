@@ -303,6 +303,7 @@ Route::middleware(['auth', 'permiso:chat-interno.ver'])->prefix('chat')->name('c
     Route::get('/pendientes', [ChatInternoController::class, 'pendientes'])->name('pendientes');
     Route::get('/avisos', [ChatInternoController::class, 'avisos'])->name('avisos');
     Route::get('/usuarios', [ChatInternoController::class, 'usuarios'])->name('usuarios');
+    Route::get('/clientes', [ChatInternoController::class, 'clientes'])->name('clientes');
     Route::get('/conversaciones', [ChatInternoController::class, 'conversaciones'])->name('conversaciones');
     Route::post('/directos', [ChatInternoController::class, 'directos'])->name('directos');
     Route::post('/grupos', [ChatInternoController::class, 'grupos'])->name('grupos');

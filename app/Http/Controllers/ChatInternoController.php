@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\ChatInternoException;
+use App\Models\Cliente;
 use App\Services\ChatInternoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,8 @@ class ChatInternoController extends Controller
                 'urls' => [
                     'conversaciones' => route('chat.conversaciones'),
                     'usuarios' => route('chat.usuarios'),
+                    'clientes' => route('chat.clientes'),
+                    'clienteDetalle' => url('/clientes'),
                     'directos' => route('chat.directos'),
                     'grupos' => route('chat.grupos'),
                     'mensajes' => url('/chat/conversaciones'),
@@ -41,6 +44,29 @@ class ChatInternoController extends Controller
     public function usuarios(Request $request): JsonResponse
     {
         return $this->responder(fn () => $this->chat->listarUsuarios($request->user()));
+    }
+
+    public function clientes(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 2) {
+            return response()->json(['clientes' => []]);
+        }
+
+        $filas = Cliente::query()
+            ->whereIn('estado', ['activo', 'inactivo', 'suspendido', 'solo_pedido'])
+            ->buscarTexto($q)
+            ->orderBy('nombre')
+            ->limit(8)
+            ->get(['cliente_id', 'nombre', 'apellido', 'cedula']);
+
+        return response()->json([
+            'clientes' => $filas->map(fn (Cliente $cliente) => [
+                'id' => (int) $cliente->cliente_id,
+                'nombre' => trim($cliente->nombre.' '.$cliente->apellido),
+                'cedula' => $cliente->cedula,
+            ])->values(),
+        ]);
     }
 
     public function pendientes(Request $request): JsonResponse
