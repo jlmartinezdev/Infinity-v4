@@ -59,9 +59,10 @@ class ServicioFinalizarInstalacionTest extends TestCase
         $this->assertFalse($servicio->esCandidatoFinalizarInstalacion(Carbon::parse('2026-09-10')));
     }
 
-    public function test_factura_de_instalacion_recien_desde_el_dia_7(): void
+    public function test_factura_de_instalacion_tambien_en_los_primeros_dias(): void
     {
-        $this->assertFalse(FacturacionService::puedeEmitirFacturaPorInstalacion(Carbon::parse('2026-09-06')));
+        $this->assertTrue(FacturacionService::puedeEmitirFacturaPorInstalacion(Carbon::parse('2026-09-01')));
+        $this->assertTrue(FacturacionService::puedeEmitirFacturaPorInstalacion(Carbon::parse('2026-09-03')));
         $this->assertTrue(FacturacionService::puedeEmitirFacturaPorInstalacion(Carbon::parse('2026-09-07')));
     }
 }

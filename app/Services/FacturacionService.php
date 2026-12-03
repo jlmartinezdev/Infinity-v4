@@ -36,11 +36,15 @@ class FacturacionService
     public array $avisosUltimoCobro = [];
 
     /**
-     * Misma regla que al finalizar un pedido: factura de instalación solo desde el día 7.
+     * Al finalizar la instalación se emite la factura prorrateada del mes, cualquier día.
+     * La corrida mensual ya no es el día 20: sale el día 1, un mes antes, y no incluye
+     * un servicio que se instala después.
      */
     public static function puedeEmitirFacturaPorInstalacion(?Carbon $ahora = null): bool
     {
-        return ($ahora ?? Carbon::now())->day >= 7;
+        unset($ahora);
+
+        return true;
     }
 
     /**
@@ -386,7 +390,7 @@ class FacturacionService
      * @param  string|null  $observacionesExtra  Texto opcional añadido al final de observaciones (ej. referencia a pedido).
      * @return array{facturas: \Illuminate\Support\Collection<int, FacturaInterna>, primera: FacturaInterna|null}
      */
-    public function generarFacturaInternaDesdeServicios(array $servicioIds, Carbon $periodoDesde, Carbon $periodoHasta, ?int $usuarioId = null, ?string $observacionesExtra = null): array
+    public function generarFacturaInternaDesdeServicios(array $servicioIds, Carbon $periodoDesde, Carbon $periodoHasta, ?int $usuarioId = null, ?string $observacionesExtra = null, bool $avisarCliente = true): array
     {
         if (empty($servicioIds)) {
             throw new \InvalidArgumentException('Debe seleccionar al menos un servicio.');
@@ -531,7 +535,9 @@ class FacturacionService
             });
 
             $this->sincronizarResumenPorFactura($factura);
-            $this->avisarWhatsAppFactura($factura);
+            if ($avisarCliente) {
+                $this->avisarWhatsAppFactura($factura);
+            }
             $facturas->push($factura);
         }
 

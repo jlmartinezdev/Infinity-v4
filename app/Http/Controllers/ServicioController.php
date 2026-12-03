@@ -622,7 +622,7 @@ class ServicioController extends Controller
         } elseif ($omitirFacturaPorAcuerdo) {
             $mensaje .= ' No se generó factura interna: el servicio tiene acuerdo de no facturación en este período.';
         } elseif ($omitirFacturaPorCalendario) {
-            $mensaje .= ' No se generó factura interna: solo se emite desde el día 7 hasta fin de mes.';
+            $mensaje .= ' No se generó factura interna.';
         }
 
         $servicio->load(HerramientasRedPayload::relaciones());

@@ -610,12 +610,9 @@
                             if ($acuerdoSinFactura) {
                                 $textoFinalizarInstalacion = 'El servicio pasará a activo. No se genera factura porque tiene acuerdo de no facturación en este período.'.$textoSenalInstalacion;
                                 $subFinalizarInstalacion = 'Activar sin facturar (acuerdo)';
-                            } elseif (\App\Services\FacturacionService::puedeEmitirFacturaPorInstalacion()) {
+                            } else {
                                 $textoFinalizarInstalacion = 'El servicio pasará a activo y se generará la factura interna prorrateada del mes (igual que al finalizar un pedido).'.$textoSenalInstalacion;
                                 $subFinalizarInstalacion = 'Activar y facturar prorrateo';
-                            } else {
-                                $textoFinalizarInstalacion = 'El servicio pasará a activo. No se emite factura entre el día 1 y 6; volvé a finalizar desde el día 7 para generar la factura prorrateada.'.$textoSenalInstalacion;
-                                $subFinalizarInstalacion = 'Activar (factura desde el día 7)';
                             }
                         @endphp
                         <div class="space-y-4" data-cd-servicio-acciones="{{ $s->servicio_id }}" @if($idx !== 0) hidden @endif>

@@ -1338,8 +1338,7 @@ class PedidoController extends Controller
                     }
                 }
 
-                // Política de facturación: no generar factura interna al finalizar pedido entre el día 1 y 6;
-                // solo desde el día 7 hasta fin de mes. Si hay acuerdo vigente, se omite la factura sin abortar.
+                // Al finalizar se emite la factura prorrateada del mes. Si hay acuerdo vigente, se omite sin abortar.
                 $puedeFacturarPedidoInstalado = FacturacionService::puedeEmitirFacturaPorInstalacion();
 
                 if ($pedido->cliente_id && $servicioIdsPedido !== [] && $puedeFacturarPedidoInstalado) {
@@ -1376,7 +1375,7 @@ class PedidoController extends Controller
         } elseif ($omitirFacturaPorAcuerdo) {
             $msgFactura = ' No se generó factura interna: el servicio tiene acuerdo de no facturación en este período.';
         } elseif ($omitirFacturaPorCalendario) {
-            $msgFactura = ' No se generó factura interna: solo se emite desde el día 7 hasta fin de mes.';
+            $msgFactura = ' No se generó factura interna.';
         }
 
         $registroSenal ??= app(RegistroSenalInstalacionService::class);
