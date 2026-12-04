@@ -30,9 +30,9 @@ class WhatsAppService
             && filled(config('whatsapp.phone_number_id'));
     }
 
-    public function normalizePhone(?string $phone): ?string
+    public function normalizePhone(?string $phone, ?string $defaultCountryCode = null): ?string
     {
-        return $this->phones->normalize($phone);
+        return $this->phones->normalize($phone, $defaultCountryCode);
     }
 
     /**
@@ -740,9 +740,12 @@ class WhatsAppService
         if (! $response->successful()) {
             $error = $response->json('error') ?: [];
 
+            $detalle = $error['error_user_msg'] ?? $error['error_data']['details'] ?? null;
+
             return [
                 'ok' => false,
-                'error' => (string) ($error['message'] ?? 'Meta rechazó la plantilla.'),
+                'error' => trim((string) ($error['message'] ?? 'Meta rechazó la plantilla.')
+                    .($detalle ? ' '.$detalle : '')),
                 'code' => $error['code'] ?? $response->status(),
             ];
         }
@@ -753,6 +756,24 @@ class WhatsAppService
             'status' => (string) $response->json('status', 'PENDING'),
             'category' => (string) $response->json('category', ''),
         ];
+    }
+
+    public function eliminarPlantilla(string $name): bool
+    {
+        $name = trim($name);
+        $waba = (string) config('whatsapp.business_account_id');
+        if ($name === '' || $waba === '' || ! filled(config('whatsapp.token'))) {
+            return false;
+        }
+
+        $version = trim((string) config('whatsapp.api_version', 'v21.0'), '/');
+        $base = rtrim((string) config('whatsapp.graph_base_url', 'https://graph.facebook.com'), '/');
+        $response = $this->http()->delete("{$base}/{$version}/{$waba}/message_templates", [
+            'name' => $name,
+        ]);
+        $this->olvidarCachePlantillas();
+
+        return $response->successful();
     }
 
     public function olvidarCachePlantillas(): void

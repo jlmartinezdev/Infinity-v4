@@ -28,6 +28,9 @@ class HotspotVentaController extends Controller
             $datos = $request->validate([
                 'plan_id' => ['required', 'integer'],
                 'mac' => ['nullable', 'string', 'max:32'],
+                'whatsapp' => ['required', 'string', 'max:24'],
+            ], [
+                'whatsapp.required' => 'Escribí el WhatsApp donde querés recibir el link y el acceso.',
             ]);
 
             $plan = HotspotPlan::query()->where('activo', true)->find($datos['plan_id']);
@@ -37,7 +40,7 @@ class HotspotVentaController extends Controller
                 ]);
             }
 
-            $compra = $ventas->iniciar($plan, $datos['mac'] ?? null);
+            $compra = $ventas->iniciar($plan, $datos['mac'] ?? null, (string) $datos['whatsapp']);
         } catch (ValidationException $e) {
             $mensaje = collect($e->errors())->flatten()->first() ?: 'Revisá el plan elegido.';
 

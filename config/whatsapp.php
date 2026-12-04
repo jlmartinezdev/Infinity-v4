@@ -293,6 +293,9 @@ TXT,
         'isp_failover' => env('WHATSAPP_TEMPLATE_ISP_FAILOVER', 'isp_failover_salida'),
         /** Ver docs/whatsapp-plantilla-pedido-pendiente.md */
         'pedido_pendiente' => env('WHATSAPP_TEMPLATE_PEDIDO_PENDIENTE', 'pedido_pendiente_retomar'),
+        /** Ver docs/whatsapp-plantilla-hotspot.md */
+        'hotspot_pago' => env('WHATSAPP_TEMPLATE_HOTSPOT_PAGO', 'hotspot_wifi_pago'),
+        'hotspot_acceso' => env('WHATSAPP_TEMPLATE_HOTSPOT_ACCESO', 'hotspot_wifi_acceso_v3'),
     ],
 
     /**
@@ -315,6 +318,8 @@ TXT,
         'ap_wireless_caido' => env('WHATSAPP_TEMPLATE_AP_WIRELESS_CAIDO_LANG', env('WHATSAPP_TEMPLATE_ROUTER_CAIDO_LANG', '')),
         'isp_failover' => env('WHATSAPP_TEMPLATE_ISP_FAILOVER_LANG', ''),
         'pedido_pendiente' => env('WHATSAPP_TEMPLATE_PEDIDO_PENDIENTE_LANG', 'es'),
+        'hotspot_pago' => env('WHATSAPP_TEMPLATE_HOTSPOT_PAGO_LANG', 'es'),
+        'hotspot_acceso' => env('WHATSAPP_TEMPLATE_HOTSPOT_ACCESO_LANG', 'es'),
     ],
 
     /**

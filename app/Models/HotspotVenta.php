@@ -23,6 +23,7 @@ class HotspotVenta extends Model
         'slot_numero',
         'token',
         'mac',
+        'whatsapp',
         'monto',
         'gigas',
         'vigencia_horas',
@@ -32,6 +33,9 @@ class HotspotVenta extends Model
         'password',
         'tpago_payment_link_id',
         'checkout_url',
+        'whatsapp_link_at',
+        'whatsapp_acceso_at',
+        'whatsapp_acceso_intento_at',
         'radius_ok',
         'pagado_at',
         'vence_at',
@@ -48,6 +52,9 @@ class HotspotVenta extends Model
             'radius_ok' => 'boolean',
             'pagado_at' => 'datetime',
             'vence_at' => 'datetime',
+            'whatsapp_link_at' => 'datetime',
+            'whatsapp_acceso_at' => 'datetime',
+            'whatsapp_acceso_intento_at' => 'datetime',
         ];
     }
 

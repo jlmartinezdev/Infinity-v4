@@ -4,12 +4,19 @@
   var clave = "hotspot_venta_token";
   var claveDesde = "hotspot_venta_desde";
   var claveEspera = "hotspot_venta_esperando";
+  var claveWa = "hotspot_venta_whatsapp";
   var VIGENCIA_MS = 20 * 60 * 1000;
   var cajaPlanes = document.getElementById("planes");
   var cajaCatalogo = document.getElementById("catalogo");
   var cajaEstado = document.getElementById("estado");
   var cajaEspera = document.getElementById("espera");
   var cajaCred = document.getElementById("credenciales");
+  var cajaWa = document.getElementById("dato-wa");
+  var formWa = document.getElementById("form-wa");
+  var inputWa = document.getElementById("whatsapp");
+  var textoWa = document.getElementById("wa-plan");
+  var planElegido = null;
+  var botonElegido = null;
   var sondeo = null;
   var MAX_CONSULTAS = 45; // 45 x 4 s = 3 minutos
   var SVG_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -166,14 +173,14 @@
 
       var monto = el("span", "plan-precio");
       monto.appendChild(el("strong", "", plan.precio_texto || (precio ? guaranies(precio) : "")));
-      monto.appendChild(el("small", "", "Pagar ›"));
+      monto.appendChild(el("small", "", "Elegir ›"));
 
       boton.setAttribute("aria-label",
-        (plan.nombre || "Plan") + ", " + (ilimitado ? "datos ilimitados" : gigas + " GB") + ", " + (plan.precio_texto || guaranies(precio)) + ". Pagar con TPago");
+        (plan.nombre || "Plan") + ", " + (ilimitado ? "datos ilimitados" : gigas + " GB") + ", " + (plan.precio_texto || guaranies(precio)) + ". Recibir el link por WhatsApp");
       boton.appendChild(icono);
       boton.appendChild(texto);
       boton.appendChild(monto);
-      boton.addEventListener("click", function () { comprar(plan, boton); });
+      boton.addEventListener("click", function () { pedirWhatsapp(plan, boton); });
       cajaPlanes.appendChild(boton);
     });
   }
@@ -292,7 +299,7 @@
     check.innerHTML = SVG_CHECK;
     cajaCred.appendChild(check);
     cajaCred.appendChild(el("h2", "", "¡Pago confirmado!"));
-    cajaCred.appendChild(el("p", "", "Volvé a la pantalla del Wi‑Fi Zone e ingresá estos datos en «CI o RUC» y «PIN»."));
+    cajaCred.appendChild(el("p", "", "También te los enviamos por WhatsApp. En el Wi‑Fi Zone ingresalos en «CI o RUC» y «PIN»."));
 
     var datos = el("div", "datos");
     datos.appendChild(dato("Usuario", data.username || ""));
@@ -355,7 +362,6 @@
   function seguir(token) {
     if (!api || !token) return;
     pararSondeo();
-    mostrarEstado("");
     pintarEspera("");
     var intentos = 0;
     var ultimoCheckout = "";
@@ -374,45 +380,93 @@
 
   // ---------- compra ----------
 
-  function comprar(plan, boton) {
+  function leerWhatsappGuardado() {
+    try { return localStorage.getItem(claveWa) || ""; } catch (e) { return ""; }
+  }
+
+  function pedirWhatsapp(plan, boton) {
+    planElegido = plan;
+    botonElegido = boton;
+    mostrarEstado("");
+    cajaEspera.hidden = true;
+    mostrarCatalogo(false);
+    cajaWa.hidden = false;
+    textoWa.textContent = (plan.nombre || "Plan") + " · " + (plan.precio_texto || guaranies(Number(plan.precio) || 0))
+      + ". Te mandamos el link para pagar y, cuando se acredite, el usuario y el PIN.";
+    if (!inputWa.value) inputWa.value = leerWhatsappGuardado();
+    inputWa.focus();
+  }
+
+  function cerrarWhatsapp() {
+    cajaWa.hidden = true;
+    planElegido = null;
+    mostrarCatalogo(true);
+  }
+
+  function comprar(plan, boton, whatsapp) {
     pararSondeo();
     if (!api) {
       mostrarEstado("Falta la dirección de Infinity en config.js.", true);
       return;
     }
-    var botones = cajaPlanes.querySelectorAll("button.plan");
-    Array.prototype.forEach.call(botones, function (b) { b.disabled = true; });
-    var precio = boton.querySelector(".plan-precio small");
-    if (precio) precio.textContent = "Abriendo…";
+    var enviar = formWa.querySelector("button[type=submit]");
+    if (enviar) enviar.disabled = true;
+    if (boton) boton.disabled = true;
     mostrarEstado("");
 
     var reactivar = function (mensaje) {
-      Array.prototype.forEach.call(botones, function (b) { b.disabled = false; });
-      if (precio) precio.textContent = "Pagar ›";
+      if (enviar) enviar.disabled = false;
+      if (boton) boton.disabled = false;
       mostrarEstado(mensaje, true);
+      cajaWa.hidden = false;
     };
 
     fetch(api + "/api/hotspot/comprar", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ plan_id: plan.id, mac: macDeLaUrl() })
+      body: JSON.stringify({ plan_id: plan.id, mac: macDeLaUrl(), whatsapp: whatsapp })
     })
       .then(function (r) {
         return r.json().then(function (data) { return { ok: r.ok, data: data }; });
       })
       .then(function (res) {
-        if (!res.ok || !res.data || !res.data.checkout_url) {
-          reactivar((res.data && res.data.mensaje) || "No se pudo abrir el pago.");
+        if (enviar) enviar.disabled = false;
+        if (boton) boton.disabled = false;
+        if (!res.ok || !res.data || !res.data.token) {
+          reactivar((res.data && res.data.mensaje) || "No se pudo preparar el pago.");
           return;
         }
+        try { localStorage.setItem(claveWa, whatsapp); } catch (e) {}
         guardarToken(res.data.token);
-        marcarEsperaDePago();
-        window.location.href = res.data.checkout_url;
+        cajaWa.hidden = true;
+        var numero = res.data.whatsapp || whatsapp;
+        seguir(res.data.token);
+        if (res.data.whatsapp_enviado) {
+          mostrarEstado("Listo. Te enviamos el link de pago al " + numero + ". Cuando pagues, el usuario y el PIN llegan a ese WhatsApp.");
+          return;
+        }
+        mostrarEstado("No pudimos enviar el WhatsApp. Podés abrir el pago desde acá.", true);
       })
       .catch(function () {
-        reactivar("No se pudo abrir el pago. Revisá la conexión e intentá de nuevo.");
+        reactivar("No se pudo preparar el pago. Revisá la conexión e intentá de nuevo.");
       });
   }
+
+  if (formWa) {
+    formWa.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      if (!planElegido) return;
+      var numero = (inputWa.value || "").trim();
+      if (numero.replace(/\D/g, "").length < 9) {
+        mostrarEstado("Escribí un celular de Paraguay, Argentina, Brasil o España.", true);
+        inputWa.focus();
+        return;
+      }
+      comprar(planElegido, botonElegido, numero);
+    });
+  }
+  var cancelarWa = document.getElementById("wa-cancelar");
+  if (cancelarWa) cancelarWa.addEventListener("click", cerrarWhatsapp);
 
   // ---------- inicio ----------
 

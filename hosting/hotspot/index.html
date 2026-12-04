@@ -18,8 +18,8 @@
 
     <ol class="pasos" aria-label="Cómo funciona">
       <li><span>1</span>Elegí un plan</li>
-      <li><span>2</span>Pagá con TPago</li>
-      <li><span>3</span>Recibí usuario y PIN</li>
+      <li><span>2</span>Recibí el link por WhatsApp</li>
+      <li><span>3</span>Usuario y PIN al mismo número</li>
     </ol>
 
     <div aria-live="polite">
@@ -27,6 +27,17 @@
       <section id="espera" class="tarjeta espera" hidden></section>
       <section id="credenciales" class="tarjeta credenciales" hidden></section>
     </div>
+
+    <section id="dato-wa" class="tarjeta" hidden>
+      <h2 class="tarjeta-titulo">¿A qué WhatsApp te lo enviamos?</h2>
+      <p id="wa-plan" class="ayuda"></p>
+      <form id="form-wa">
+        <label class="campo-etiqueta" for="whatsapp">Número de WhatsApp</label>
+        <input id="whatsapp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="0981…, +54, +55 o +34" required>
+        <button class="boton" type="submit">Enviar link de pago</button>
+        <button class="boton secundario" id="wa-cancelar" type="button">Volver a los planes</button>
+      </form>
+    </section>
 
     <section id="catalogo" class="tarjeta" aria-labelledby="titulo-planes">
       <h2 id="titulo-planes" class="tarjeta-titulo">Elegí tu plan</h2>
@@ -38,11 +49,11 @@
     </section>
 
     <footer class="pie">
-      <p>El pago se hace en la página segura de TPago.<br>
+      <p>El link de pago y, después, el usuario y el PIN llegan por WhatsApp.<br>
       ¿Problemas con tu compra? Llamanos al <a href="tel:+595971714322">0971 714-322</a>.</p>
     </footer>
   </main>
   <script src="config.js"></script>
-  <script src="venta.js?v=4"></script>
+  <script src="venta.js?v=6"></script>
 </body>
 </html>

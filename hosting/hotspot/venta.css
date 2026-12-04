@@ -397,6 +397,40 @@ h1 {
   text-align: left;
 }
 
+/* WhatsApp */
+.campo-etiqueta {
+  display: block;
+  margin: 8px 0 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+#whatsapp {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--linea);
+  border-radius: 14px;
+  background: var(--campo);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 1.05rem;
+}
+
+#whatsapp:focus {
+  outline: 3px solid var(--marca-2);
+  outline-offset: 1px;
+  border-color: var(--marca-2);
+}
+
+#dato-wa .ayuda {
+  text-align: left;
+  padding-top: 0;
+}
+
 /* Pie */
 .pie {
   text-align: center;

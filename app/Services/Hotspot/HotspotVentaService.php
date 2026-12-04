@@ -25,6 +25,7 @@ class HotspotVentaService
     public function __construct(
         private readonly TpagoPaymentLinkService $tpago,
         private readonly RadiusHotspotSyncService $radius,
+        private readonly HotspotVentaWhatsapp $avisos,
     ) {}
 
     public static function esLinkDeVenta(TpagoPaymentLink $link): bool
@@ -46,9 +47,9 @@ class HotspotVentaService
     }
 
     /**
-     * @return array{token: string, checkout_url: string, monto: int, gigas: int, nombre: string, precio_texto: string}
+     * @return array{token: string, checkout_url: string, monto: int, gigas: int, nombre: string, precio_texto: string, whatsapp: string, whatsapp_enviado: bool}
      */
-    public function iniciar(HotspotPlan $plan, ?string $mac): array
+    public function iniciar(HotspotPlan $plan, ?string $mac, string $whatsapp): array
     {
         if (! $plan->activo) {
             throw ValidationException::withMessages([
@@ -62,16 +63,26 @@ class HotspotVentaService
             ]);
         }
 
+        $telefono = $this->avisos->telefonoValido($whatsapp);
+        if ($telefono === null) {
+            throw ValidationException::withMessages([
+                'whatsapp' => ['Escribí un celular de Paraguay, Argentina, Brasil o España.'],
+            ]);
+        }
+
         $mac = $this->macONull($mac);
         $reuso = $this->ventaReutilizable($plan, $mac);
         if ($reuso) {
-            return $this->payloadCompra($reuso, $plan);
+            $enviado = $this->avisarLink($reuso, $telefono);
+
+            return $this->payloadCompra($reuso, $plan, $enviado);
         }
 
         $venta = HotspotVenta::query()->create([
             'hotspot_plan_id' => $plan->getKey(),
             'token' => Str::random(40),
             'mac' => $mac,
+            'whatsapp' => $telefono,
             'monto' => (int) $plan->precio,
             'gigas' => $plan->esIlimitado() ? null : (int) $plan->gigas,
             'vigencia_horas' => (int) $plan->vigencia_horas,
@@ -91,7 +102,7 @@ class HotspotVentaService
         $venta->checkout_url = $pago['checkout_url'];
         $venta->save();
 
-        return $this->payloadCompra($venta, $plan);
+        return $this->payloadCompra($venta, $plan, $this->avisarLink($venta, $telefono));
     }
 
     /**
@@ -283,6 +294,7 @@ class HotspotVentaService
         }
 
         $this->publicar($venta);
+        $this->avisarAcceso($venta);
     }
 
     public function marcarRechazada(TpagoPaymentLink $link): void
@@ -320,6 +332,8 @@ class HotspotVentaService
             }
             $venta->refresh();
         }
+
+        $this->avisarAcceso($venta);
 
         return $this->aPublico($venta);
     }
@@ -522,11 +536,11 @@ class HotspotVentaService
     }
 
     /**
-     * @return array{token: string, checkout_url: string, monto: int, gigas: int, nombre: string, precio_texto: string}
+     * @return array{token: string, checkout_url: string, monto: int, gigas: int, nombre: string, precio_texto: string, whatsapp?: string, whatsapp_enviado?: bool}
      */
-    private function payloadCompra(HotspotVenta $venta, HotspotPlan $plan): array
+    private function payloadCompra(HotspotVenta $venta, HotspotPlan $plan, bool $whatsappEnviado = false): array
     {
-        return [
+        $payload = [
             'token' => (string) $venta->token,
             'checkout_url' => (string) $venta->checkout_url,
             'monto' => (int) $venta->monto,
@@ -534,6 +548,57 @@ class HotspotVentaService
             'nombre' => (string) $plan->nombre,
             'precio_texto' => $plan->precioTexto(),
         ];
+
+        $telefono = trim((string) $venta->whatsapp);
+        if ($telefono !== '') {
+            $payload['whatsapp'] = $this->avisos->formatoLocal($telefono);
+            $payload['whatsapp_enviado'] = $whatsappEnviado;
+        }
+
+        return $payload;
+    }
+
+    private function avisarLink(HotspotVenta $venta, string $telefono): bool
+    {
+        $cambio = (string) $venta->whatsapp !== $telefono;
+        $reciente = ! $cambio
+            && $venta->whatsapp_link_at
+            && $venta->whatsapp_link_at->gt(now()->subSeconds(45));
+        $venta->whatsapp = $telefono;
+        if ($reciente) {
+            $venta->save();
+
+            return true;
+        }
+
+        $venta->save();
+        if (! $this->avisos->enviarLink($venta)) {
+            return false;
+        }
+
+        $venta->whatsapp_link_at = now();
+        $venta->save();
+
+        return true;
+    }
+
+    private function avisarAcceso(HotspotVenta $venta): void
+    {
+        if (trim((string) $venta->whatsapp) === '' || ! $venta->estaPagada() || $venta->whatsapp_acceso_at) {
+            return;
+        }
+        if ($venta->whatsapp_acceso_intento_at && $venta->whatsapp_acceso_intento_at->gt(now()->subMinutes(2))) {
+            return;
+        }
+
+        $venta->whatsapp_acceso_intento_at = now();
+        $venta->save();
+        if (! $this->avisos->enviarAcceso($venta)) {
+            return;
+        }
+
+        $venta->whatsapp_acceso_at = now();
+        $venta->save();
     }
 
     /**

@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Models\HotspotPlan;
 use App\Models\HotspotVenta;
 use App\Models\TpagoPaymentLink;
+use App\Models\WhatsappMensaje;
 use App\Services\Hotspot\HotspotVentaService;
 use App\Services\Tpago\TpagoPaymentLinkService;
+use App\Services\WhatsApp\WhatsAppPhoneNormalizer;
+use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -44,6 +47,7 @@ class HotspotVentaTest extends TestCase
             $table->unsignedBigInteger('hotspot_plan_id')->nullable();
             $table->string('token', 64)->unique();
             $table->string('mac', 32)->nullable();
+            $table->string('whatsapp', 20)->nullable();
             $table->unsignedInteger('monto');
             $table->unsignedInteger('gigas')->nullable();
             $table->unsignedSmallInteger('vigencia_horas')->default(24);
@@ -53,6 +57,9 @@ class HotspotVentaTest extends TestCase
             $table->string('password', 16)->nullable();
             $table->unsignedBigInteger('tpago_payment_link_id')->nullable();
             $table->string('checkout_url', 1000)->nullable();
+            $table->timestamp('whatsapp_link_at')->nullable();
+            $table->timestamp('whatsapp_acceso_at')->nullable();
+            $table->timestamp('whatsapp_acceso_intento_at')->nullable();
             $table->boolean('radius_ok')->default(false);
             $table->timestamp('pagado_at')->nullable();
             $table->timestamp('vence_at')->nullable();
@@ -63,6 +70,15 @@ class HotspotVentaTest extends TestCase
             $table->id();
             $table->string('username', 64)->nullable();
         });
+
+        $mensaje = new WhatsappMensaje;
+        $mensaje->estado = WhatsappMensaje::ESTADO_ENVIADO;
+        $wa = \Mockery::mock(WhatsAppService::class);
+        $wa->shouldReceive('normalizePhone')->andReturnUsing(
+            fn ($phone, $country = null) => (new WhatsAppPhoneNormalizer)->normalize($phone, $country)
+        )->byDefault();
+        $wa->shouldReceive('sendTemplate')->andReturn($mensaje)->byDefault();
+        $this->app->instance(WhatsAppService::class, $wa);
     }
 
     public function test_el_portal_lista_solo_planes_visibles(): void
@@ -123,6 +139,7 @@ class HotspotVentaTest extends TestCase
         $respuesta = $this->postJson('/api/hotspot/comprar', [
             'plan_id' => $plan->getKey(),
             'mac' => 'AA:BB:CC:DD:EE:FF',
+            'whatsapp' => '0981123456',
         ]);
 
         $respuesta->assertOk()
@@ -188,7 +205,10 @@ class HotspotVentaTest extends TestCase
         ]);
         $this->app->instance(TpagoPaymentLinkService::class, $mock);
 
-        $token = $this->postJson('/api/hotspot/comprar', ['plan_id' => $plan->getKey()])
+        $token = $this->postJson('/api/hotspot/comprar', [
+            'plan_id' => $plan->getKey(),
+            'whatsapp' => '0981123456',
+        ])
             ->assertOk()
             ->json('token');
 
@@ -212,9 +232,94 @@ class HotspotVentaTest extends TestCase
 
     public function test_un_plan_inexistente_no_abre_pago(): void
     {
-        $this->postJson('/api/hotspot/comprar', ['plan_id' => 99])
+        $this->postJson('/api/hotspot/comprar', [
+            'plan_id' => 99,
+            'whatsapp' => '0981123456',
+        ])
             ->assertStatus(422)
             ->assertJsonPath('mensaje', 'Ese plan no está a la venta.');
+    }
+
+    public function test_sin_whatsapp_no_abre_el_pago(): void
+    {
+        $plan = HotspotPlan::query()->create([
+            'nombre' => '1 GB',
+            'gigas' => 1,
+            'precio' => 5000,
+            'vigencia_horas' => 24,
+            'activo' => true,
+        ]);
+
+        $this->postJson('/api/hotspot/comprar', ['plan_id' => $plan->getKey()])
+            ->assertStatus(422)
+            ->assertJsonPath('mensaje', 'Escribí el WhatsApp donde querés recibir el link y el acceso.');
+    }
+
+    public function test_el_link_y_el_acceso_salen_al_mismo_whatsapp(): void
+    {
+        $plan = HotspotPlan::query()->create([
+            'nombre' => '2 GB',
+            'gigas' => 2,
+            'precio' => 10000,
+            'vigencia_horas' => 24,
+            'activo' => true,
+        ]);
+
+        $link = new TpagoPaymentLink;
+        $link->id = 21;
+        $link->link_url = 'https://www.tpago.com.py/links?alias=ABC12345';
+
+        $mock = \Mockery::mock(TpagoPaymentLinkService::class);
+        $mock->shouldReceive('disponible')->andReturn(true);
+        $mock->shouldReceive('paraVentaHotspot')->once()->andReturn([
+            'link' => $link,
+            'checkout_url' => $link->link_url,
+            'link_alias' => 'ABC12345',
+            'amount' => 10000,
+            'reused' => false,
+            'provider' => 'tpago',
+            'expires_at' => null,
+        ]);
+        $this->app->instance(TpagoPaymentLinkService::class, $mock);
+
+        $enviado = new WhatsappMensaje;
+        $enviado->estado = WhatsappMensaje::ESTADO_ENVIADO;
+        $plantillas = [];
+        $wa = \Mockery::mock(WhatsAppService::class);
+        $wa->shouldReceive('normalizePhone')->andReturn('595981123456');
+        $wa->shouldReceive('sendTemplate')->twice()->andReturnUsing(function ($to, $nombre) use (&$plantillas, $enviado) {
+            $plantillas[] = [$to, $nombre];
+
+            return $enviado;
+        });
+        $this->app->instance(WhatsAppService::class, $wa);
+
+        $respuesta = $this->postJson('/api/hotspot/comprar', [
+            'plan_id' => $plan->getKey(),
+            'whatsapp' => '0981 123 456',
+        ])->assertOk();
+
+        $respuesta->assertJsonPath('whatsapp_enviado', true)
+            ->assertJsonPath('whatsapp', '0981123456')
+            ->assertJsonMissingPath('password');
+
+        $this->assertSame([
+            ['595981123456', 'hotspot_wifi_pago'],
+        ], $plantillas);
+
+        $token = $respuesta->json('token');
+        $venta = HotspotVenta::query()->where('token', $token)->firstOrFail();
+        $this->assertSame('595981123456', $venta->whatsapp);
+        $this->assertNotNull($venta->whatsapp_link_at);
+
+        $link->reference_id = 'HS-'.$venta->id.'-20261204120000';
+        app(HotspotVentaService::class)->confirmarPago($link);
+
+        $this->assertSame([
+            ['595981123456', 'hotspot_wifi_pago'],
+            ['595981123456', 'hotspot_wifi_acceso_v3'],
+        ], $plantillas);
+        $this->assertNotNull($venta->fresh()->whatsapp_acceso_at);
     }
 
     public function test_el_trial_de_compra_pide_mac_y_router(): void
