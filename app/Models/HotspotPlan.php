@@ -21,6 +21,7 @@ class HotspotPlan extends Model
         'vigencia_horas',
         'rate_limit',
         'orden',
+        'mejor_gb',
         'activo',
     ];
 
@@ -31,6 +32,7 @@ class HotspotPlan extends Model
             'precio' => 'integer',
             'vigencia_horas' => 'integer',
             'orden' => 'integer',
+            'mejor_gb' => 'boolean',
             'activo' => 'boolean',
         ];
     }
@@ -38,6 +40,48 @@ class HotspotPlan extends Model
     public function ventas(): HasMany
     {
         return $this->hasMany(HotspotVenta::class, 'hotspot_plan_id', 'hotspot_plan_id');
+    }
+
+    public function moverEnPortal(string $direccion): bool
+    {
+        $planes = static::query()
+            ->orderBy('orden')
+            ->orderBy('precio')
+            ->orderBy('gigas')
+            ->orderBy('hotspot_plan_id')
+            ->get()
+            ->values();
+        $indice = $planes->search(fn (self $plan) => (int) $plan->getKey() === (int) $this->getKey());
+        if ($indice === false) {
+            return false;
+        }
+        $destino = $direccion === 'subir' ? $indice - 1 : $indice + 1;
+        if ($destino < 0 || $destino >= $planes->count()) {
+            return false;
+        }
+
+        $actual = $planes[$indice];
+        $planes[$indice] = $planes[$destino];
+        $planes[$destino] = $actual;
+        foreach ($planes->values() as $posicion => $plan) {
+            $orden = $posicion + 1;
+            if ((int) $plan->orden !== $orden) {
+                $plan->update(['orden' => $orden]);
+            }
+        }
+
+        return true;
+    }
+
+    public function marcarMejorPrecio(bool $marcar): void
+    {
+        if ($marcar && $this->esIlimitado()) {
+            return;
+        }
+        if ($marcar) {
+            static::query()->where('mejor_gb', true)->update(['mejor_gb' => false]);
+        }
+        $this->update(['mejor_gb' => $marcar]);
     }
 
     public function esIlimitado(): bool

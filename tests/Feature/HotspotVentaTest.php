@@ -38,6 +38,7 @@ class HotspotVentaTest extends TestCase
             $table->unsignedSmallInteger('vigencia_horas')->default(24);
             $table->string('rate_limit', 50)->nullable();
             $table->unsignedSmallInteger('orden')->default(0);
+            $table->boolean('mejor_gb')->default(false);
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
@@ -105,7 +106,41 @@ class HotspotVentaTest extends TestCase
             ->assertJsonCount(1, 'planes')
             ->assertJsonPath('planes.0.nombre', '2 GB')
             ->assertJsonPath('planes.0.gigas', 2)
-            ->assertJsonPath('planes.0.precio_texto', '10.000 Gs.');
+            ->assertJsonPath('planes.0.precio_texto', '10.000 Gs.')
+            ->assertJsonPath('planes.0.mejor_precio', false);
+    }
+
+    public function test_el_portal_respeta_el_orden_y_la_marca_de_mejor_precio(): void
+    {
+        $barato = HotspotPlan::query()->create([
+            'nombre' => 'Diario',
+            'gigas' => 1,
+            'precio' => 1000,
+            'vigencia_horas' => 24,
+            'orden' => 1,
+            'activo' => true,
+        ]);
+        $semanal = HotspotPlan::query()->create([
+            'nombre' => 'Semanal',
+            'gigas' => 10,
+            'precio' => 10000,
+            'vigencia_horas' => 168,
+            'orden' => 2,
+            'activo' => true,
+        ]);
+
+        $semanal->moverEnPortal('subir');
+        $semanal->marcarMejorPrecio(true);
+        $barato->marcarMejorPrecio(true);
+
+        $this->getJson('/api/hotspot/planes')
+            ->assertOk()
+            ->assertJsonPath('planes.0.nombre', 'Semanal')
+            ->assertJsonPath('planes.0.mejor_precio', false)
+            ->assertJsonPath('planes.1.nombre', 'Diario')
+            ->assertJsonPath('planes.1.mejor_precio', true);
+
+        $this->assertFalse($semanal->fresh()->mejor_gb);
     }
 
     public function test_comprar_abre_tpago_y_el_pago_entrega_usuario(): void

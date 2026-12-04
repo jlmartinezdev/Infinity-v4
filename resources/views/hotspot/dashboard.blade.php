@@ -125,6 +125,10 @@
     }
     .hsd-plan > div:last-child { margin-top: auto; }
     .hsd-plan.is-oculto { opacity: 0.6; }
+    .hsd-plan.is-mejor { border-color: #0d9488; }
+    .hsd-btn-orden { width: 2.25rem; padding: 0; }
+    .hsd-btn-mejor { border-color: #0d9488; color: #0f766e; }
+    .hsd-btn:disabled { opacity: 0.35; cursor: default; }
     .hsd-plan.is-editando { border-color: #9333ea; box-shadow: 0 0 0 1px #9333ea; }
     .hsd-plan-gigas {
         margin-top: 0.75rem;
@@ -159,7 +163,11 @@
     html.dark .hsd-plan.is-editando { border-color: #a855f7; box-shadow: 0 0 0 1px #a855f7; }
     html.dark .hsd-plan-gigas { color: #d8b4fe; }
     html.dark .hsd-plan-precio { color: #f3f4f6; }
+    .hsd-chip.is-mejor { background: #ccfbf1; color: #0f766e; }
     html.dark .hsd-chip { background: rgba(107, 33, 168, 0.35); color: #e9d5ff; }
+    html.dark .hsd-chip.is-mejor { background: rgba(15, 118, 110, 0.4); color: #99f6e4; }
+    html.dark .hsd-plan.is-mejor { border-color: #2dd4bf; }
+    html.dark .hsd-btn-mejor { border-color: #2dd4bf; color: #99f6e4; }
     html.dark .hsd-plan-form { border-color: #7e22ce; }
     html.dark .hsd-sync.is-ok { background: rgba(20, 83, 45, 0.45); color: #bbf7d0; }
     html.dark .hsd-sync.is-off { background: #374151; color: #d1d5db; }

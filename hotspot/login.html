@@ -1393,35 +1393,33 @@
       link.addEventListener('click', entrarParaComprar);
     }
 
+    function urlLoginPortal() {
+      var form = document.forms.login;
+      var action = form ? String(form.action || '') : '';
+      if (!action) return '';
+      try {
+        var url = new URL(action, window.location.href);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+        if (!/\/login\/?$/i.test(url.pathname)) return '';
+        return url.origin + url.pathname;
+      } catch (e) {
+        return '';
+      }
+    }
+
     function entrarParaComprar(evento) {
       var link = document.getElementById('link-comprar-gigas');
-      var base = ventaApiBase();
-      var router = String(window.HOTSPOT_ROUTER || '');
-      var mac = ventaMac();
-      if (!link || !base || !router || !mac) return;
+      if (!link) return;
       evento.preventDefault();
-      mostrarEstadoGigas('Activando 3 minutos de internet…');
-      fetch(base + '/api/hotspot/acceso-compra', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ mac: mac, router: router })
-      })
-        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-        .then(function (res) {
-          if (!res.ok || !res.data || !res.data.username || !res.data.password) {
-            mostrarEstadoGigas((res.data && res.data.mensaje) || 'No se pudo activar el internet para el pago.');
-            return;
-          }
-          var action = document.forms.login ? document.forms.login.action : '';
-          var dst = 'https://interplus.com.py/hotspot/?mac=' + encodeURIComponent(mac);
-          window.location.href = action
-            + '?username=' + encodeURIComponent(res.data.username)
-            + '&password=' + encodeURIComponent(res.data.password)
-            + '&dst=' + encodeURIComponent(dst);
-        })
-        .catch(function () {
-          window.location.href = link.href;
-        });
+      var href = String(link.getAttribute('href') || 'https://interplus.com.py/hotspot/').split('?')[0];
+      var params = [];
+      var mac = ventaMac();
+      var router = String(window.HOTSPOT_ROUTER || '');
+      var login = urlLoginPortal();
+      if (mac) params.push('mac=' + encodeURIComponent(mac));
+      if (router) params.push('router=' + encodeURIComponent(router));
+      if (login) params.push('login=' + encodeURIComponent(login));
+      window.location.href = href + (params.length ? '?' + params.join('&') : '');
     }
 
     window.addEventListener('DOMContentLoaded', function() {

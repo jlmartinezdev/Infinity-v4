@@ -38,9 +38,55 @@
     }
   }
 
-  function macDeLaUrl() {
-    var mac = parametro("mac").trim();
+  function macValida(mac) {
     return /^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/.test(mac) ? mac : "";
+  }
+
+  function macDeLaUrl() {
+    return macValida(parametro("mac").trim());
+  }
+
+  function loginConfiable(valor) {
+    var url;
+    try { url = new URL(valor); } catch (e) { return ""; }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (url.username || url.password) return "";
+    if (!/\/login\/?$/i.test(url.pathname)) return "";
+    var host = url.hostname.toLowerCase();
+    var privada = host === "wifi.interplus"
+      || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+      || /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)
+      || /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host);
+    return privada ? url.origin + url.pathname : "";
+  }
+
+  function portalGuardado() {
+    try {
+      var dato = JSON.parse(sessionStorage.getItem("hotspot_venta_portal") || "{}");
+      return dato && typeof dato === "object" ? dato : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function recordarPortal() {
+    var mac = macDeLaUrl();
+    var router = parametro("router").trim();
+    var login = loginConfiable(parametro("login").trim());
+    if (!mac || !/^[A-Za-z0-9_.-]{2,64}$/.test(router) || !login) return;
+    try {
+      sessionStorage.setItem("hotspot_venta_portal", JSON.stringify({ mac: mac, router: router, login: login }));
+    } catch (e) {}
+  }
+
+  function datosPortal() {
+    var guardado = portalGuardado();
+    var router = parametro("router").trim() || String(guardado.router || "");
+    return {
+      mac: macDeLaUrl() || macValida(String(guardado.mac || "")),
+      router: /^[A-Za-z0-9_.-]{2,64}$/.test(router) ? router : "",
+      login: loginConfiable(parametro("login").trim()) || loginConfiable(String(guardado.login || ""))
+    };
   }
 
   function leerToken() {
@@ -61,6 +107,7 @@
       localStorage.removeItem(clave);
       localStorage.removeItem(claveDesde);
       sessionStorage.removeItem(claveEspera);
+      sessionStorage.removeItem("hotspot_venta_aviso");
     } catch (e) {}
   }
 
@@ -126,23 +173,6 @@
     cajaPlanes.setAttribute("aria-busy", "false");
   }
 
-  function indiceMejorPrecio(planes) {
-    if (planes.length < 2) return -1;
-    var mejor = -1;
-    var mejorValor = Infinity;
-    planes.forEach(function (plan, i) {
-      var gigas = Number(plan.gigas) || 0;
-      var precio = Number(plan.precio) || 0;
-      if (gigas <= 0 || precio <= 0) return;
-      var valor = precio / gigas;
-      if (valor < mejorValor) {
-        mejorValor = valor;
-        mejor = i;
-      }
-    });
-    return mejor;
-  }
-
   function pintarPlanes(planes) {
     cajaPlanes.textContent = "";
     cajaPlanes.setAttribute("aria-busy", "false");
@@ -150,15 +180,15 @@
       mensajePlanes("No hay planes a la venta en este momento.");
       return;
     }
-    var mejor = indiceMejorPrecio(planes);
-    planes.forEach(function (plan, i) {
+    planes.forEach(function (plan) {
       var gigas = Number(plan.gigas) || 0;
       var ilimitado = !!plan.ilimitado || gigas <= 0;
       var precio = Number(plan.precio) || 0;
-      var boton = el("button", "plan" + (!ilimitado && i === mejor ? " destacado" : ""));
+      var destacado = !!plan.mejor_precio && !ilimitado;
+      var boton = el("button", "plan" + (destacado ? " destacado" : ""));
       boton.type = "button";
 
-      if (!ilimitado && i === mejor) boton.appendChild(el("span", "etiqueta", "Mejor precio por GB"));
+      if (destacado) boton.appendChild(el("span", "etiqueta", "Mejor precio por GB"));
 
       var icono = el("span", "plan-gigas");
       icono.setAttribute("aria-hidden", "true");
@@ -424,7 +454,7 @@
     fetch(api + "/api/hotspot/comprar", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ plan_id: plan.id, mac: macDeLaUrl(), whatsapp: whatsapp })
+      body: JSON.stringify({ plan_id: plan.id, mac: datosPortal().mac, whatsapp: whatsapp })
     })
       .then(function (r) {
         return r.json().then(function (data) { return { ok: r.ok, data: data }; });
@@ -442,13 +472,52 @@
         var numero = res.data.whatsapp || whatsapp;
         seguir(res.data.token);
         if (res.data.whatsapp_enviado) {
-          mostrarEstado("Listo. Te enviamos el link de pago al " + numero + ". Cuando pagues, el usuario y el PIN llegan a ese WhatsApp.");
+          var aviso = "Listo. Te enviamos el link de pago al " + numero + ". Cuando pagues, el usuario y el PIN llegan a ese WhatsApp.";
+          try { sessionStorage.setItem("hotspot_venta_aviso", aviso); } catch (e) {}
+          mostrarEstado(aviso);
+          activarTrial(res.data.token);
           return;
         }
         mostrarEstado("No pudimos enviar el WhatsApp. Podés abrir el pago desde acá.", true);
       })
       .catch(function () {
         reactivar("No se pudo preparar el pago. Revisá la conexión e intentá de nuevo.");
+      });
+  }
+
+  function activarTrial(token) {
+    var portal = datosPortal();
+    if (!api || !portal.mac || !portal.router || !portal.login) return;
+    var aviso = "";
+    try { aviso = sessionStorage.getItem("hotspot_venta_aviso") || ""; } catch (e) { aviso = ""; }
+    mostrarEstado("Link enviado. Activando 3 minutos de internet para que puedas pagar…");
+    fetch(api + "/api/hotspot/acceso-compra", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ mac: portal.mac, router: portal.router })
+    })
+      .then(function (r) {
+        return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+      })
+      .then(function (res) {
+        if (!res.ok || !res.data || !res.data.username || !res.data.password) {
+          var extra = res.data && res.data.mensaje ? " " + res.data.mensaje : "";
+          mostrarEstado((aviso || "Link enviado.") + extra);
+          return;
+        }
+        marcarEsperaDePago();
+        var dst = new URL("https://interplus.com.py/hotspot/");
+        dst.searchParams.set("mac", portal.mac);
+        dst.searchParams.set("router", portal.router);
+        dst.searchParams.set("login", portal.login);
+        if (token) dst.searchParams.set("token", token);
+        window.location.href = portal.login
+          + "?username=" + encodeURIComponent(res.data.username)
+          + "&password=" + encodeURIComponent(res.data.password)
+          + "&dst=" + encodeURIComponent(dst.toString());
+      })
+      .catch(function () {
+        if (aviso) mostrarEstado(aviso);
       });
   }
 
@@ -470,11 +539,15 @@
 
   // ---------- inicio ----------
 
+  recordarPortal();
   var tokenUrl = parametro("token");
   var token = tokenUrl || leerToken();
   if (token && (tokenUrl || volvioDelPago())) {
     if (tokenUrl) guardarToken(tokenUrl);
     seguir(token);
+    var aviso = "";
+    try { aviso = sessionStorage.getItem("hotspot_venta_aviso") || ""; } catch (e) { aviso = ""; }
+    if (aviso) mostrarEstado(aviso);
   } else if (token) {
     var vistos = 0;
     var mirar = function () {

@@ -101,7 +101,7 @@ class HotspotController extends Controller
                     'ventas',
                     'ventas as ventas_pagadas_count' => fn ($q) => $q->where('estado', HotspotVenta::PAGADO),
                 ])
-                ->orderBy('orden')->orderBy('precio')->orderBy('gigas')
+                ->orderBy('orden')->orderBy('precio')->orderBy('gigas')->orderBy('hotspot_plan_id')
                 ->get();
             $ventasGigas = HotspotVenta::query()->with(['plan', 'cliente'])->orderByDesc('id')->limit(30)->get();
             $planId = (int) $request->query('plan', 0);

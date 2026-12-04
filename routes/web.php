@@ -941,6 +941,8 @@ Route::middleware(['auth', 'permiso:servicios.ver'])->prefix('hotspot')->name('h
         Route::delete('/perfiles/{perfil}', [HotspotPerfilController::class, 'destroy'])->name('perfiles.destroy');
         Route::post('/planes', [HotspotPlanController::class, 'store'])->name('planes.store');
         Route::put('/planes/{plan}', [HotspotPlanController::class, 'update'])->name('planes.update');
+        Route::post('/planes/{plan}/orden', [HotspotPlanController::class, 'mover'])->name('planes.mover');
+        Route::post('/planes/{plan}/mejor-precio', [HotspotPlanController::class, 'destacar'])->name('planes.destacar');
         Route::delete('/planes/{plan}', [HotspotPlanController::class, 'destroy'])->name('planes.destroy');
     });
     // Reenvía datos ya guardados a RADIUS/MikroTik; lo usa caja/técnico con solo "ver".

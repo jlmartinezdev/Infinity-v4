@@ -137,6 +137,12 @@
                         <input type="checkbox" name="activo" value="1" class="rounded border-gray-300 dark:border-gray-600" @checked(old('activo', $planEditar ? $planEditar->activo : true))>
                         Visible en el portal
                     </label>
+                    <label class="inline-flex items-center gap-2 text-sm text-gray-800 dark:text-gray-100">
+                        <input type="hidden" name="mejor_gb" value="0">
+                        <input type="checkbox" name="mejor_gb" id="plan-mejor" value="1" class="rounded border-gray-300 dark:border-gray-600" @checked(old('mejor_gb', $planEditar?->mejor_gb)) @disabled($ilimitado)>
+                        Mejor precio por GB
+                    </label>
+                    @error('mejor_gb')<p class="{{ $error }}">{{ $message }}</p>@enderror
                     <span class="flex-1"></span>
                     <a href="{{ $menuHotspot('planes') }}" class="hsd-btn">Cancelar</a>
                     <button type="submit" class="hsd-btn hsd-btn-primary">{{ $planEditar ? 'Guardar cambios' : 'Crear plan' }}</button>
@@ -153,7 +159,7 @@
                     Planes
                     <span class="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-medium text-gray-600 dark:text-gray-300 tabular-nums">{{ $planesVenta->count() }}</span>
                 </h2>
-                <p class="mt-0.5 text-sm text-gray-600 dark:text-gray-300">Se pagan con TPago desde el portal del Wi‑Fi, en el orden que ves acá.</p>
+                <p class="mt-0.5 text-sm text-gray-600 dark:text-gray-300">En el portal salen en este orden. Con las flechas lo cambiás, y un solo plan puede llevar la marca de mejor precio por GB.</p>
             </div>
             @if($puedeEditar && ! $mostrarFormPlan)
                 <a href="{{ $menuHotspot('planes', ['plan' => 'nuevo']) }}#plan-form" class="hsd-btn hsd-btn-primary">+ Nuevo plan</a>
@@ -175,14 +181,48 @@
                         $vendidos = (int) ($plan->ventas_pagadas_count ?? 0);
                         $editando = $planEditar && (int) $planEditar->getKey() === (int) $plan->getKey();
                     @endphp
-                    <article class="hsd-plan {{ $plan->activo ? '' : 'is-oculto' }} {{ $editando ? 'is-editando' : '' }}" aria-label="Plan {{ $plan->nombre }}">
+                    <article class="hsd-plan {{ $plan->activo ? '' : 'is-oculto' }} {{ $editando ? 'is-editando' : '' }} {{ $plan->mejor_gb ? 'is-mejor' : '' }}" aria-label="Plan {{ $plan->nombre }}">
                         <div class="flex items-start justify-between gap-2">
                             <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 break-words">{{ $plan->nombre }}</h3>
                             <span class="hsd-sync {{ $plan->activo ? 'is-ok' : 'is-off' }}">{{ $plan->activo ? 'Visible' : 'Oculto' }}</span>
                         </div>
+                        @if($puedeEditar)
+                            <div class="mt-2 flex flex-wrap items-center gap-1">
+                                <span class="text-xs text-gray-500 dark:text-gray-400 tabular-nums">Orden {{ $loop->iteration }}</span>
+                                <form method="POST" action="{{ route('hotspot.planes.mover', $plan) }}" class="inline">
+                                    @csrf
+                                    @if($selectedRouter)
+                                        <input type="hidden" name="router_id" value="{{ $selectedRouter->router_id }}">
+                                    @endif
+                                    <input type="hidden" name="direccion" value="subir">
+                                    <button type="submit" class="hsd-btn hsd-btn-orden" @disabled($loop->first) aria-label="Mostrar {{ $plan->nombre }} antes">↑</button>
+                                </form>
+                                <form method="POST" action="{{ route('hotspot.planes.mover', $plan) }}" class="inline">
+                                    @csrf
+                                    @if($selectedRouter)
+                                        <input type="hidden" name="router_id" value="{{ $selectedRouter->router_id }}">
+                                    @endif
+                                    <input type="hidden" name="direccion" value="bajar">
+                                    <button type="submit" class="hsd-btn hsd-btn-orden" @disabled($loop->last) aria-label="Mostrar {{ $plan->nombre }} después">↓</button>
+                                </form>
+                                @unless($plan->esIlimitado())
+                                    <form method="POST" action="{{ route('hotspot.planes.destacar', $plan) }}" class="inline">
+                                        @csrf
+                                        @if($selectedRouter)
+                                            <input type="hidden" name="router_id" value="{{ $selectedRouter->router_id }}">
+                                        @endif
+                                        <input type="hidden" name="mejor_gb" value="{{ $plan->mejor_gb ? '0' : '1' }}">
+                                        <button type="submit" class="hsd-btn {{ $plan->mejor_gb ? 'hsd-btn-mejor' : '' }}">{{ $plan->mejor_gb ? 'Quitar mejor precio' : 'Mejor precio por GB' }}</button>
+                                    </form>
+                                @endunless
+                            </div>
+                        @endif
                         <p class="hsd-plan-gigas">{{ $plan->gigasTexto() }}</p>
                         <p class="hsd-plan-precio">{{ $plan->precioTexto() }}</p>
                         <div class="mt-3 flex flex-wrap gap-1.5">
+                            @if($plan->mejor_gb)
+                                <span class="hsd-chip is-mejor">Mejor precio por GB</span>
+                            @endif
                             <span class="hsd-chip">{{ $plan->vigenciaTexto() }}</span>
                             <span class="hsd-chip" @if($plan->rate_limit) title="{{ $plan->rate_limit }}" @endif>{{ $vel ?? ($plan->rate_limit ?: 'Sin tope de velocidad') }}</span>
                         </div>
@@ -287,6 +327,7 @@
     var ilimitado = document.getElementById('plan-ilimitado');
     var gigas = document.getElementById('plan-gigas');
     var vigencia = document.getElementById('plan-vigencia');
+    var mejor = document.getElementById('plan-mejor');
     if (!ilimitado || !gigas) return;
     function sincronizar() {
         gigas.disabled = ilimitado.checked;
@@ -295,6 +336,10 @@
         if (vigencia) {
             vigencia.min = ilimitado.checked ? '1' : '0';
             if (ilimitado.checked && Number(vigencia.value) < 1) vigencia.value = '24';
+        }
+        if (mejor) {
+            mejor.disabled = ilimitado.checked;
+            if (ilimitado.checked) mejor.checked = false;
         }
     }
     ilimitado.addEventListener('change', sincronizar);

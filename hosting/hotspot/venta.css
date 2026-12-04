@@ -398,6 +398,12 @@ h1 {
 }
 
 /* WhatsApp */
+#form-wa {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
 .campo-etiqueta {
   display: block;
   margin: 8px 0 6px;
@@ -409,15 +415,27 @@ h1 {
 }
 
 #whatsapp {
+  display: block;
   width: 100%;
+  max-width: 100%;
   min-height: 50px;
+  margin: 0;
   padding: 12px 14px;
   border: 1.5px solid var(--linea);
   border-radius: 14px;
   background: var(--campo);
   color: var(--tinta);
-  font: inherit;
-  font-size: 1.05rem;
+  caret-color: var(--marca-oscura);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.3;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#whatsapp::placeholder {
+  color: var(--tinta-suave);
+  opacity: 1;
 }
 
 #whatsapp:focus {

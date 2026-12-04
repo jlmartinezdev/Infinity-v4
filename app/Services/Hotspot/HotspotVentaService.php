@@ -43,6 +43,7 @@ class HotspotVentaService
             ->orderBy('orden')
             ->orderBy('precio')
             ->orderBy('gigas')
+            ->orderBy('hotspot_plan_id')
             ->get();
     }
 
@@ -351,6 +352,7 @@ class HotspotVentaService
             'precio' => (int) $plan->precio,
             'precio_texto' => $plan->precioTexto(),
             'vigencia' => $plan->vigenciaTexto(),
+            'mejor_precio' => (bool) $plan->mejor_gb,
         ])->all();
     }
 
