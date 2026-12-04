@@ -236,8 +236,8 @@ class RadiusHotspotSyncService
     }
 
     /**
-     * Cuenta con la que esa MAC entró por última vez.
-     * Si el cierre fue desde el portal, no se reasigna: el celular no debe volver solo.
+     * Cuenta de la última sesión de esa MAC.
+     * Si esa sesión es la propia MAC, un trial o un cierre desde el portal, no se toma una cuenta anterior.
      *
      * @param  list<string>  $macs
      * @return array<string, string> mac normalizada => username
@@ -263,22 +263,19 @@ class RadiusHotspotSyncService
 
             $norm = "REPLACE(REPLACE(LOWER(%s.callingstationid), '-', ':'), ' ', '')";
             $placeholders = implode(',', array_fill(0, count($macs), '?'));
+            $abierta = $soloAbierta ? 'AND newest.acctstoptime IS NULL' : '';
             $filas = $db->select(
-                'SELECT '.sprintf($norm, 'realuser').' AS mac, realuser.username AS username, realuser.acctstarttime AS acctstarttime
+                'SELECT '.sprintf($norm, 'last').' AS mac, last.username AS username
                 FROM radacct AS last
-                JOIN radacct AS realuser
-                  ON '.sprintf($norm, 'realuser').' = '.sprintf($norm, 'last')."
-                 AND realuser.username REGEXP '^[A-Za-z0-9_.@+-]+$'
-                 AND realuser.username NOT LIKE 'T-%'
-                 AND realuser.username NOT LIKE 'trial-%'
-                WHERE ".sprintf($norm, 'last')." IN ({$placeholders})
+                WHERE '.sprintf($norm, 'last')." IN ({$placeholders})
                   AND last.acctstarttime = (
                       SELECT MAX(newest.acctstarttime) FROM radacct AS newest
                       WHERE ".sprintf($norm, 'newest').' = '.sprintf($norm, 'last')."
+                        {$abierta}
                   )
                   AND (last.acctstoptime IS NULL OR last.acctterminatecause IS NULL OR last.acctterminatecause <> 'User-Request')
-                  ".($soloAbierta ? 'AND last.acctstoptime IS NULL' : '')."
-                ORDER BY realuser.acctstarttime DESC",
+                  ".($soloAbierta ? 'AND last.acctstoptime IS NULL' : '').'
+                ORDER BY last.acctstarttime DESC',
                 $macs
             );
         } catch (Throwable $e) {
