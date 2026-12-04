@@ -85,6 +85,60 @@ final class CobrosMesVentana
     }
 
     /**
+     * Total cobrado del mes: cada recibo una sola vez.
+     * Entra el del ciclo y el adelantado sin factura. Si un recibo ya está en el ciclo,
+     * su excedente no se vuelve a sumar.
+     */
+    public static function sumCobradoDelMes(Carbon $mesReferencia): float
+    {
+        $q = DB::table('cobros');
+        self::aplicarFiltroCobradoDelMes($q, $mesReferencia);
+
+        return round((float) $q->sum('monto'), 2);
+    }
+
+    /**
+     * @param  Builder<Cobro>|QueryBuilder  $query
+     */
+    public static function aplicarFiltroCobradoDelMes($query, Carbon $mesReferencia, string $table = 'cobros'): void
+    {
+        $query->where(function ($q) use ($mesReferencia, $table) {
+            $q->where(function ($ciclo) use ($mesReferencia, $table) {
+                self::aplicarFiltroRecibosCiclo($ciclo, $mesReferencia, $table);
+            })->orWhere(function ($adelanto) use ($mesReferencia, $table) {
+                self::aplicarFiltroAdelantadoDelMes($adelanto, $mesReferencia, $table);
+            });
+        });
+    }
+
+    /**
+     * Recibos con saldo sin aplicar, atribuidos a este mes (antes del 20, el mes del pago; desde el 20, el siguiente).
+     *
+     * @param  Builder<Cobro>|QueryBuilder  $query
+     */
+    public static function aplicarFiltroAdelantadoDelMes($query, Carbon $mesReferencia, string $table = 'cobros'): void
+    {
+        $mes = $mesReferencia->copy()->startOfMonth()->toDateString();
+        $dia = self::DIA_INICIO_COBROS;
+
+        $query->where(function ($q) use ($table) {
+            $q->whereExists(function ($sub) use ($table) {
+                $sub->selectRaw('1')
+                    ->from('cobro_factura_interna as cfi_ad')
+                    ->whereColumn('cfi_ad.cobro_id', "{$table}.id");
+            })->orWhereNull("{$table}.factura_interna_id");
+        });
+        $query->whereRaw(
+            "GREATEST({$table}.monto - COALESCE((SELECT SUM(monto) FROM cobro_factura_interna WHERE cobro_id = {$table}.id), 0), 0) > 0.009"
+        );
+        $query->whereRaw(
+            "((DAY({$table}.fecha_pago) >= ? AND DATE_FORMAT(DATE_ADD({$table}.fecha_pago, INTERVAL 1 MONTH), '%Y-%m-01') = ?)
+              OR (DAY({$table}.fecha_pago) < ? AND DATE_FORMAT({$table}.fecha_pago, '%Y-%m-01') = ?))",
+            [$dia, $mes, $dia, $mes]
+        );
+    }
+
+    /**
      * Meses de resumen cuya ventana de cobro incluye esta fecha de pago.
      *
      * @return list<string> Fechas Y-m-01

@@ -45,8 +45,7 @@ class CobroController extends Controller
         $hoy = now()->toDateString();
 
         $mesReferenciaCobros = now()->startOfMonth();
-        $rangosVentanaMes = CobrosMesVentana::rangosMesActual();
-        $cobrosMesVentanaQuery = CobrosMesVentana::queryParamsDesdeRangos($rangosVentanaMes);
+        $cobrosMesVentanaQuery = ['mes_ciclo' => $mesReferenciaCobros->format('Y-m')];
 
         $statsQuery = Cobro::query();
         $this->applyCobrosListFilters($request, $statsQuery, $user, $esAdmin);
@@ -55,7 +54,7 @@ class CobroController extends Controller
         // Mismo criterio que el enlace del cartel, el total verde y el dashboard.
         $mesQuery = Cobro::query();
         $this->applyCobrosDimensionFilters($request, $mesQuery, $user, $esAdmin);
-        CobrosMesVentana::aplicarFiltroRecibosCiclo($mesQuery, $mesReferenciaCobros);
+        CobrosMesVentana::aplicarFiltroCobradoDelMes($mesQuery, $mesReferenciaCobros);
         $cobrosMes = (float) $mesQuery->sum('monto');
 
         $pendienteMes = CobrosMesVentana::totalesPendientePorVencimiento($mesReferenciaCobros);
@@ -741,6 +740,11 @@ class CobroController extends Controller
     protected function applyCobrosListFilters(Request $request, Builder $query, $user, bool $esAdmin): void
     {
         $this->applyCobrosDimensionFilters($request, $query, $user, $esAdmin);
+        if ($request->filled('mes_ciclo') && preg_match('/^\d{4}-\d{2}$/', (string) $request->mes_ciclo)) {
+            CobrosMesVentana::aplicarFiltroCobradoDelMes($query, \Carbon\Carbon::parse($request->mes_ciclo.'-01'));
+
+            return;
+        }
         if ($request->filled('desde')) {
             $query->whereDate('fecha_pago', '>=', $request->desde);
         }

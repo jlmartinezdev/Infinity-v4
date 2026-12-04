@@ -75,7 +75,7 @@ class CobrosResumenService
         $mes = $mesReferencia->copy()->startOfMonth();
         $mesClave = $mes->toDateString();
         $adelantado = CobrosMesVentana::sumAdelantadoCiclo($mes);
-        $total = round(CobrosMesVentana::sumMontoRecibosCiclo($mes) + $adelantado, 2);
+        $total = CobrosMesVentana::sumCobradoDelMes($mes);
 
         $resumen = CobroResumen::query()->firstOrCreate(
             ['mes' => $mesClave],
@@ -270,7 +270,7 @@ class CobrosResumenService
         $adelantadoSinFactura = CobrosMesVentana::sumAdelantadoCiclo($mes);
 
         return [
-            'total_cobrado' => round(CobrosMesVentana::sumMontoRecibosCiclo($mes) + $adelantadoSinFactura, 2),
+            'total_cobrado' => CobrosMesVentana::sumCobradoDelMes($mes),
             'pago_adelantado' => round($pagoAdelantado + $adelantadoSinFactura, 2),
             'pago_atrasado' => round($pagoAtrasado, 2),
         ];

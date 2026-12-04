@@ -102,7 +102,7 @@
                 <div>
                     <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Cobros del mes</p>
                     <p class="text-xs text-gray-400 dark:text-gray-500">
-                        Del 20 del mes anterior al fin de mes, facturas de ese mes anterior
+                        Mismo total cobrado del dashboard: ciclo más cobro adelantado, sin contarlo dos veces
                     </p>
                     <p class="text-xl font-bold text-gray-900 dark:text-gray-100">{{ number_format($cobrosMes ?? 0, 0, ',', '.') }} PYG</p>
                 </div>
@@ -162,6 +162,9 @@
                     <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-0.5">Monto hasta</label>
                     <input type="text" inputmode="decimal" name="monto_hasta" value="{{ request('monto_hasta') }}" placeholder="150.000" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 shadow-sm focus:border-green-500 focus:ring-2 focus:ring-green-500/20 text-sm bg-white dark:bg-gray-700 dark:text-gray-100">
                 </div>
+                @if(request()->filled('mes_ciclo'))
+                    <input type="hidden" name="mes_ciclo" value="{{ request('mes_ciclo') }}">
+                @endif
                 @if(request()->filled('factura_desde') && request()->filled('factura_hasta'))
                     <input type="hidden" name="factura_desde" value="{{ request('factura_desde') }}">
                     <input type="hidden" name="factura_hasta" value="{{ request('factura_hasta') }}">
