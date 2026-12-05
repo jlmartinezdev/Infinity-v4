@@ -223,11 +223,88 @@ class HuaweiOnuWebParseTest extends TestCase
         $this->assertSame(1, $banda[0]['radio']);
     }
 
-    private function wlanJs(int $indice, string $ssid, int $radio): string
+    public function test_certifica_el_segundo_ssid_abierto_en_la_vlan_198(): void
+    {
+        $wifi = 'var WlanArr = new Array('
+            .$this->wlanJs(1, 'Casa', 1, 'WPAand11i').','
+            .$this->wlanJs(2, 'InterPlus Wi-Fi Zone', 1, 'Basic').',null);';
+        $ip = $this->wanJs('WanIP', 25, [
+            0 => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANIPConnection.1',
+            6 => '2_INTERNET_B_VID_198',
+            11 => 'IP_Bridged',
+            19 => '198',
+            24 => 'INTERNET',
+        ]);
+        $politica = 'new PolicyRouteItem("d","SourcePhyPort","","wan1.2.ip1","","SSID2")';
+
+        $cert = HuaweiOnuWeb::certificarSegundoSsid(
+            HuaweiOnuWeb::parseWlanInstancias($wifi),
+            HuaweiOnuWeb::parseWanConexiones('var IPWanList = new Array('.$ip.',null);'),
+            HuaweiOnuWeb::parsePolicyRoutes($politica),
+            'InterPlus Wi-Fi Zone',
+            198,
+            'Casa'
+        );
+
+        $this->assertTrue($cert['ok']);
+        $this->assertSame('SSID2', $cert['puerto']);
+        $this->assertSame('Casa', $cert['principal']);
+    }
+
+    public function test_no_certifica_si_el_ssid_1_cambio_o_la_vlan_ata_al_cliente(): void
+    {
+        $wifi = 'var WlanArr = new Array('
+            .$this->wlanJs(1, 'InterPlus Wi-Fi Zone', 1, 'Basic').','
+            .$this->wlanJs(2, 'InterPlus Wi-Fi Zone', 1, 'Basic').',null);';
+        $pisado = HuaweiOnuWeb::certificarSegundoSsid(
+            HuaweiOnuWeb::parseWlanInstancias($wifi),
+            [],
+            [],
+            'InterPlus Wi-Fi Zone',
+            198,
+            'Casa'
+        );
+        $this->assertFalse($pisado['ok']);
+        $this->assertSame('El SSID 1 quedó como la red del hotspot.', $pisado['mensaje']);
+
+        $wifiCliente = 'var WlanArr = new Array('
+            .$this->wlanJs(1, 'Casa', 1, 'WPAand11i').','
+            .$this->wlanJs(2, 'InterPlus Wi-Fi Zone', 1, 'Basic').',null);';
+        $ip = $this->wanJs('WanIP', 25, [
+            0 => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANIPConnection.1',
+            11 => 'IP_Bridged',
+            19 => '198',
+        ]);
+        $malPuerto = HuaweiOnuWeb::certificarSegundoSsid(
+            HuaweiOnuWeb::parseWlanInstancias($wifiCliente),
+            HuaweiOnuWeb::parseWanConexiones('var IPWanList = new Array('.$ip.',null);'),
+            HuaweiOnuWeb::parsePolicyRoutes('new PolicyRouteItem("d","SourcePhyPort","","wan1.2.ip1","","SSID1")'),
+            'InterPlus Wi-Fi Zone',
+            198,
+            'Casa'
+        );
+        $this->assertFalse($malPuerto['ok']);
+        $this->assertSame('La VLAN 198 no quedó atada a SSID2.', $malPuerto['mensaje']);
+    }
+
+    public function test_alias_de_la_wan_bridge(): void
+    {
+        $this->assertSame(
+            'wan1.2.ip1',
+            HuaweiOnuWeb::aliasWan('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANIPConnection.1')
+        );
+        $this->assertSame(
+            'wan1.1.ppp1',
+            HuaweiOnuWeb::aliasWan('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1')
+        );
+    }
+
+    private function wlanJs(int $indice, string $ssid, int $radio, string $beacon = ''): string
     {
         $valores = array_fill(0, 24, '');
         $valores[0] = 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.'.$indice;
         $valores[3] = $ssid;
+        $valores[7] = $beacon;
         $valores[23] = 'InternetGatewayDevice.LANDevice.1.WiFi.Radio.'.$radio;
 
         return $this->wanJs('stWlan', 24, $valores);

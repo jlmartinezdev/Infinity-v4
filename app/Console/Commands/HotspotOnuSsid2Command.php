@@ -16,15 +16,13 @@ class HotspotOnuSsid2Command extends Command
 
     public function handle(HotspotOnuMasivoService $masivo): int
     {
-        if ($this->option('lote')) {
-            $this->info('Habilitando el segundo SSID en las ONU marcadas…');
-            $masivo->ejecutarLote();
-        } else {
-            $nodo = (int) $this->option('nodo');
-            $limite = (int) $this->option('limite');
-            $this->info('Habilitando el segundo SSID en las ONU Huawei'.($nodo > 0 ? ' del nodo '.$nodo : '').'…');
-            $masivo->ejecutar($nodo > 0 ? $nodo : null, $limite > 0 ? $limite : null);
+        if (! $this->option('lote')) {
+            $this->error('La carga se hace desde el panel, de a una, hasta '.HotspotOnuMasivoService::MAX_SELECCION.' ONU.');
+
+            return self::FAILURE;
         }
+        $this->info('Habilitando el segundo SSID en las ONU marcadas, de a una…');
+        $masivo->ejecutarLote();
         $estado = $masivo->estado();
         $this->info('Listo: '.$estado['ok'].' bien, '.$estado['fallos'].' con falla, de '.$estado['total'].'.');
 

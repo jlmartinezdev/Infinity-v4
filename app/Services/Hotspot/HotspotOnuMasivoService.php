@@ -2,13 +2,17 @@
 
 namespace App\Services\Hotspot;
 
+use App\Helpers\MapsUrlHelper;
 use App\Models\Nodo;
 use App\Models\Servicio;
 use App\Services\Huawei\HuaweiOnuService;
+use App\Services\MikroTikService;
 use App\Support\CpeInventario;
 use App\Support\HerramientasRedPayload;
 use Illuminate\Support\Facades\Cache;
+use RuntimeException;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 class HotspotOnuMasivoService
 {
@@ -16,7 +20,14 @@ class HotspotOnuMasivoService
 
     public const CACHE_LOTE = 'hotspot-onu-ssid2-lote';
 
-    public function __construct(private readonly HuaweiOnuService $huawei) {}
+    public const MAX_SELECCION = 10;
+
+    public const ESPERA_PPPOE = 20;
+
+    public function __construct(
+        private readonly HuaweiOnuService $huawei,
+        private readonly MikroTikService $mikrotik,
+    ) {}
 
     /**
      * @return array{estado: string, total: int, hechos: int, ok: int, fallos: int, nodo: string, ultimo: string, actualizado: string}
@@ -119,14 +130,22 @@ class HotspotOnuMasivoService
         if ($elegidos->isEmpty()) {
             return ['ok' => false, 'message' => 'Marcá al menos una ONU.'];
         }
-        if ($elegidos->count() > 80) {
-            return ['ok' => false, 'message' => 'Marcá hasta 80 ONU por vez.'];
+        if ($elegidos->count() > self::MAX_SELECCION) {
+            return ['ok' => false, 'message' => 'Marcá hasta '.self::MAX_SELECCION.' ONU por vez.'];
         }
 
         $aptos = $this->ids(null)->flip();
         $validos = $elegidos->filter(fn (int $id) => $aptos->has($id))->values();
         if ($validos->isEmpty()) {
             return ['ok' => false, 'message' => 'Las ONU marcadas no están aptas.'];
+        }
+        $yaMarcadas = Servicio::query()
+            ->whereIn('servicio_id', $validos->all())
+            ->where('punto_hotspot', true)
+            ->pluck('servicio_id');
+        $validos = $validos->reject(fn (int $id) => $yaMarcadas->contains($id))->values();
+        if ($validos->isEmpty()) {
+            return ['ok' => false, 'message' => 'Esas ONU ya están marcadas. No se vuelven a tocar.'];
         }
 
         Cache::put(self::CACHE_LOTE, $validos->all(), now()->addDay());
@@ -143,7 +162,9 @@ class HotspotOnuMasivoService
         ]);
         $this->lanzar([PHP_BINARY, base_path('artisan'), 'hotspot:onu-ssid2', '--lote']);
 
-        return ['ok' => true, 'message' => 'Empezó la carga de '.$validos->count().' ONU marcadas.'];
+        $aviso = $yaMarcadas->isNotEmpty() ? ' Se omiten las que ya estaban marcadas.' : '';
+
+        return ['ok' => true, 'message' => 'Empezó la carga de '.$validos->count().' ONU, de a una. Si una no certifica o se corta el PPPoE, se frena.'.$aviso];
     }
 
     /**
@@ -155,34 +176,7 @@ class HotspotOnuMasivoService
             return ['ok' => false, 'message' => 'Ya hay una carga de ONU en curso. Esperá a que termine.'];
         }
 
-        $nodo = $nodoId ? Nodo::query()->find($nodoId) : null;
-        if ($nodoId && ! $nodo) {
-            return ['ok' => false, 'message' => 'Ese nodo no existe.'];
-        }
-
-        $total = $this->contar($nodoId);
-        if ($total === 0) {
-            return ['ok' => false, 'message' => 'No hay ONU Huawei activas con IP en ese alcance.'];
-        }
-
-        $this->guardar([
-            'estado' => 'corriendo',
-            'total' => $total,
-            'hechos' => 0,
-            'ok' => 0,
-            'fallos' => 0,
-            'nodo' => $nodo?->descripcion ?? 'Todos los nodos',
-            'ultimo' => 'Por empezar',
-            'actualizado' => now()->toDateTimeString(),
-        ]);
-
-        $comando = [PHP_BINARY, base_path('artisan'), 'hotspot:onu-ssid2'];
-        if ($nodoId) {
-            $comando[] = '--nodo='.$nodoId;
-        }
-        $this->lanzar($comando);
-
-        return ['ok' => true, 'message' => 'Empezó la carga de '.$total.' ONU. El segundo SSID queda en InterPlus Wi-Fi Zone, VLAN 198.'];
+        return ['ok' => false, 'message' => 'La carga es de a una, desde las ONU marcadas en el panel, hasta '.self::MAX_SELECCION.'.'];
     }
 
     public function ejecutarLote(): void
@@ -213,41 +207,138 @@ class HotspotOnuMasivoService
             'resultados' => [],
         ];
         $this->guardar($estado);
+        set_time_limit(0);
+        $frenar = false;
 
         foreach ($ids as $servicioId) {
-            $servicio = Servicio::query()->find($servicioId);
+            $servicio = Servicio::query()->with(['cliente', 'pool.router'])->find($servicioId);
             $etiqueta = '#'.$servicioId;
+            $mensaje = '';
+            $bien = false;
             if (! $servicio) {
                 $estado['fallos']++;
-                $estado['ultimo'] = $etiqueta.' ya no está';
-            } else {
-                $resultado = $this->huawei->configurarSegundoSsid($servicio);
+                $mensaje = 'ya no está';
+                $estado['ultimo'] = $etiqueta.' '.$mensaje;
+                $frenar = true;
+            } elseif ($servicio->punto_hotspot) {
                 $cliente = trim((string) ($servicio->cliente?->nombre ?? ''));
                 $etiqueta = trim($cliente.' '.$etiqueta);
-                $mensaje = (string) ($resultado['message'] ?? '');
-                $bien = ! empty($resultado['success']);
+                $mensaje = 'Ya estaba marcada. No se volvió a tocar.';
+                $bien = true;
+                $estado['ultimo'] = $etiqueta.' '.$mensaje;
+            } else {
+                $cliente = trim((string) ($servicio->cliente?->nombre ?? ''));
+                $etiqueta = trim($cliente.' '.$etiqueta);
+                try {
+                    $antes = $this->pppoeEnLinea($servicio);
+                    $resultado = $this->huawei->configurarSegundoSsid($servicio, false);
+                    set_time_limit(0);
+                    $mensaje = (string) ($resultado['message'] ?? '');
+                    if (empty($resultado['success'])) {
+                        $bien = false;
+                    } else {
+                        $corte = null;
+                        if ($antes === true) {
+                            sleep(self::ESPERA_PPPOE);
+                            $corte = self::cortePppoe($antes, $this->pppoeEnLinea($servicio));
+                        }
+                        if ($corte !== null) {
+                            $bien = false;
+                            $mensaje = $corte;
+                        } else {
+                            $this->huawei->marcarPuntoHotspot($servicio);
+                            $bien = true;
+                            $mensaje = trim($mensaje.' '.$this->notaPppoe($antes));
+                        }
+                    }
+                } catch (Throwable $e) {
+                    set_time_limit(0);
+                    $bien = false;
+                    $mensaje = $e->getMessage() !== '' ? $e->getMessage() : 'No se pudo consultar el PPPoE.';
+                }
                 if ($bien) {
                     $estado['ok']++;
                     $estado['ultimo'] = $etiqueta.' listo';
                 } else {
                     $estado['fallos']++;
                     $estado['ultimo'] = $etiqueta.': '.($mensaje !== '' ? $mensaje : 'falló');
+                    $frenar = true;
                 }
-                $estado['resultados'][] = [
-                    'servicio_id' => (int) $servicio->servicio_id,
-                    'cliente' => $etiqueta,
-                    'ok' => $bien,
-                    'mensaje' => $mensaje,
-                ];
             }
+            $estado['resultados'][] = [
+                'servicio_id' => $servicio ? (int) $servicio->servicio_id : (int) $servicioId,
+                'cliente' => $etiqueta,
+                'ok' => $bien,
+                'mensaje' => $mensaje,
+            ];
             $estado['hechos']++;
             $estado['actualizado'] = now()->toDateTimeString();
             $this->guardar($estado);
+            if ($frenar) {
+                break;
+            }
         }
 
-        $estado['estado'] = 'listo';
+        $estado['estado'] = $frenar ? 'detenido' : 'listo';
         $estado['actualizado'] = now()->toDateTimeString();
         $this->guardar($estado);
+    }
+
+    /**
+     * null si no hay usuario PPPoE para vigilar. true si la sesión está en /ppp/active.
+     */
+    protected function pppoeEnLinea(Servicio $servicio): ?bool
+    {
+        $usuario = trim((string) $servicio->usuario_pppoe);
+        $router = $servicio->pool?->router;
+        if ($usuario === '' || $router === null) {
+            return null;
+        }
+        $consulta = $this->mikrotik->consultarClienteRed($router, '', $usuario);
+        if (empty($consulta['success'])) {
+            throw new RuntimeException((string) ($consulta['message'] ?? 'No se pudo consultar el PPPoE.'));
+        }
+
+        return (bool) ($consulta['online'] ?? false);
+    }
+
+    public static function cortePppoe(?bool $antes, ?bool $despues): ?string
+    {
+        if ($antes !== true) {
+            return null;
+        }
+        if ($despues === true) {
+            return null;
+        }
+
+        return 'El PPPoE estaba en línea y se cortó. Se frenó el lote.';
+    }
+
+    protected function notaPppoe(?bool $antes): string
+    {
+        if ($antes === null) {
+            return 'Sin usuario PPPoE para vigilar.';
+        }
+        if ($antes === false) {
+            return 'El PPPoE ya estaba desconectado.';
+        }
+
+        return 'El PPPoE sigue en línea.';
+    }
+
+    protected function tieneGps(Servicio $servicio): bool
+    {
+        $nap = $servicio->cajaNapPuertoActivo?->cajaNap;
+        if ($nap && $nap->lat !== null && $nap->lon !== null) {
+            return true;
+        }
+        $url = trim((string) ($servicio->cliente?->url_ubicacion ?? ''));
+        if ($url === '') {
+            return false;
+        }
+        $coords = MapsUrlHelper::extractLatLon($url);
+
+        return $coords['lat'] !== null && $coords['lon'] !== null;
     }
 
     /**
@@ -265,10 +356,15 @@ class HotspotOnuMasivoService
             return;
         }
 
-        $proceso = new Process($comando, base_path());
-        $proceso->setTimeout(null);
+        $log = storage_path('logs/hotspot-onu-ssid2.log');
+        $linea = implode(' ', array_map('escapeshellarg', $comando));
+        $proceso = Process::fromShellCommandline(
+            'nohup '.$linea.' >> '.escapeshellarg($log).' 2>&1 &',
+            base_path()
+        );
+        $proceso->setOptions(['create_new_console' => true]);
         $proceso->disableOutput();
-        $proceso->start();
+        $proceso->run();
     }
 
     /**
@@ -303,7 +399,7 @@ class HotspotOnuMasivoService
     protected function serviciosFibra(?int $nodoId): \Illuminate\Support\Collection
     {
         $query = Servicio::query()
-            ->with(['cliente', 'pool.router.nodo', 'plan.tipoTecnologia', 'cajaNapPuertoActivo'])
+            ->with(['cliente', 'pool.router.nodo', 'plan.tipoTecnologia', 'cajaNapPuertoActivo.cajaNap'])
             ->where('estado', Servicio::ESTADO_ACTIVO);
         if ($nodoId) {
             $query->whereHas('pool.router', fn ($router) => $router->where('nodo_id', $nodoId));
@@ -330,6 +426,7 @@ class HotspotOnuMasivoService
             'onu' => trim((string) $servicio->cpe_onu),
             'nodo' => (string) ($servicio->pool?->router?->nodo?->descripcion ?? ''),
             'marcada' => (bool) $servicio->punto_hotspot,
+            'gps' => $this->tieneGps($servicio),
             'motivo' => $motivo,
         ];
     }

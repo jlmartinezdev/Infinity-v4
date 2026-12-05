@@ -563,7 +563,7 @@ class HuaweiOnuWeb
     /**
      * Crea el segundo SSID 2.4 si la ONU todavía no lo tiene, lo deja abierto y lo ata a la WAN bridge. No cambia el SSID 1 ni el de 5 GHz.
      *
-     * @return array{ssid: string, vlan: int, wan: string, mode: string, puerto: string}
+     * @return array{ssid: string, vlan: int, wan: string, mode: string, puerto: string, principal: string, mensaje_cert: string}
      */
     public function configurarSegundoSsid(string $ssid, int $vlan): array
     {
@@ -608,16 +608,21 @@ class HuaweiOnuWeb
         }
 
         $indice = $secundaria['indice'];
-        $leido = $secundaria['ssid'];
         $puerto = self::puertoSsid($indice);
         $this->atarPuertoAlBridge((string) ($bridge['domain'] ?? ''), $puerto);
+        $cert = $this->leerCertificacionSegundoSsid($ssid, $vlan, (string) ($principal['ssid'] ?? ''));
+        if (! $cert['ok']) {
+            throw new RuntimeException($cert['mensaje'] !== '' ? $cert['mensaje'] : 'La ONU no certificó el segundo SSID.');
+        }
 
         return [
-            'ssid' => $leido,
+            'ssid' => $cert['ssid'],
             'vlan' => $vlan,
             'wan' => $bridge['wan'],
             'mode' => (string) ($bridge['mode'] ?? 'IP_Bridged'),
-            'puerto' => $puerto,
+            'puerto' => $cert['puerto'],
+            'principal' => $cert['principal'],
+            'mensaje_cert' => $cert['mensaje'],
         ];
     }
 
@@ -689,7 +694,7 @@ class HuaweiOnuWeb
     }
 
     /**
-     * @return list<array{indice: int, ssid: string, radio: int}>
+     * @return list<array{indice: int, ssid: string, radio: int, beacon: string}>
      */
     public static function parseWlanInstancias(string $html): array
     {
@@ -714,6 +719,7 @@ class HuaweiOnuWeb
                 'indice' => (int) $inst[1],
                 'ssid' => trim(self::decodeJs($args[3])),
                 'radio' => $radio,
+                'beacon' => trim(self::decodeJs($args[7] ?? '')),
             ];
         }
 
@@ -721,8 +727,8 @@ class HuaweiOnuWeb
     }
 
     /**
-     * @param  list<array{indice: int, ssid: string, radio: int}>  $instancias
-     * @return list<array{indice: int, ssid: string, radio: int}>
+     * @param  list<array{indice: int, ssid: string, radio: int, beacon?: string}>  $instancias
+     * @return list<array{indice: int, ssid: string, radio: int, beacon?: string}>
      */
     public static function instanciasRadio(array $instancias, int $radio): array
     {
@@ -813,6 +819,170 @@ class HuaweiOnuWeb
         }
 
         return null;
+    }
+
+    /**
+     * @return list<array{wan: string, puertos: list<string>}>
+     */
+    public static function parsePolicyRoutes(string $html): array
+    {
+        $out = [];
+        if (! preg_match_all('/new PolicyRouteItem\(((?:[^()]|\([^()]*\))*)\)/', $html, $m)) {
+            return $out;
+        }
+        foreach ($m[1] as $inner) {
+            $args = self::argsJs($inner);
+            if (count($args) < 6) {
+                continue;
+            }
+            $wan = self::decodeJs($args[3]);
+            $puertos = [];
+            foreach (preg_split('/\s*,\s*/', self::decodeJs($args[5])) ?: [] as $puerto) {
+                $puerto = trim($puerto);
+                if ($puerto !== '') {
+                    $puertos[] = $puerto;
+                }
+            }
+            if ($wan === '') {
+                continue;
+            }
+            $out[] = ['wan' => $wan, 'puertos' => $puertos];
+        }
+
+        return $out;
+    }
+
+    public static function aliasWan(string $domain): ?string
+    {
+        if (! preg_match('/WANDevice\.(\d+)\.WANConnectionDevice\.(\d+)\.WAN(IP|PPP)Connection\.(\d+)/', $domain, $m)) {
+            return null;
+        }
+        $tipo = strtoupper($m[3]) === 'IP' ? 'ip' : 'ppp';
+
+        return 'wan'.$m[1].'.'.$m[2].'.'.$tipo.$m[4];
+    }
+
+    /**
+     * @param  list<array{indice: int, ssid: string, radio: int, beacon?: string}>  $instancias
+     * @param  list<array{tipo: string, domain: string, name: string, mode: string, vlan: int, service: string}>  $wans
+     * @param  list<array{wan: string, puertos: list<string>}>  $politicas
+     * @return array{ok: bool, mensaje: string, ssid: string, puerto: string, principal: string, vlan: int}
+     */
+    public static function certificarSegundoSsid(array $instancias, array $wans, array $politicas, string $ssidEsperado, int $vlan, ?string $ssidClienteAntes): array
+    {
+        $respuesta = [
+            'ok' => false,
+            'mensaje' => '',
+            'ssid' => '',
+            'puerto' => '',
+            'principal' => '',
+            'vlan' => $vlan,
+        ];
+        $banda = self::instanciasRadio($instancias, 1);
+        if (count($banda) < 2) {
+            $respuesta['mensaje'] = 'No apareció el segundo SSID 2.4.';
+
+            return $respuesta;
+        }
+        $principal = $banda[0];
+        $secundaria = $banda[1];
+        $nombreCliente = trim((string) ($principal['ssid'] ?? ''));
+        $respuesta['principal'] = $nombreCliente;
+        $ssidEsperado = trim($ssidEsperado);
+        if ($nombreCliente === '' || $nombreCliente === $ssidEsperado) {
+            $respuesta['mensaje'] = 'El SSID 1 quedó como la red del hotspot.';
+
+            return $respuesta;
+        }
+        $antes = trim((string) $ssidClienteAntes);
+        if ($antes !== '' && $nombreCliente !== $antes) {
+            $respuesta['mensaje'] = 'El SSID 1 del cliente cambió.';
+
+            return $respuesta;
+        }
+        if (($secundaria['ssid'] ?? '') !== $ssidEsperado) {
+            $respuesta['mensaje'] = 'El segundo SSID no quedó como '.$ssidEsperado.'.';
+
+            return $respuesta;
+        }
+        if (strcasecmp((string) ($secundaria['beacon'] ?? ''), 'Basic') !== 0) {
+            $respuesta['ssid'] = $ssidEsperado;
+            $respuesta['mensaje'] = 'El segundo SSID no quedó abierto.';
+
+            return $respuesta;
+        }
+        $bridge = self::wanBridgeVlan($wans, $vlan);
+        if ($bridge === null) {
+            $respuesta['ssid'] = $ssidEsperado;
+            $respuesta['mensaje'] = 'No está la WAN bridge VLAN '.$vlan.'.';
+
+            return $respuesta;
+        }
+        $alias = self::aliasWan((string) ($bridge['domain'] ?? ''));
+        $puertoEsperado = self::puertoSsid((int) $secundaria['indice']);
+        $puertoCliente = self::puertoSsid((int) $principal['indice']);
+        $puertos = [];
+        if ($alias !== null) {
+            foreach ($politicas as $politica) {
+                if (($politica['wan'] ?? '') === $alias) {
+                    $puertos = array_merge($puertos, $politica['puertos'] ?? []);
+                }
+            }
+        }
+        if (! in_array($puertoEsperado, $puertos, true) || in_array($puertoCliente, $puertos, true)) {
+            $respuesta['ssid'] = $ssidEsperado;
+            $respuesta['mensaje'] = 'La VLAN '.$vlan.' no quedó atada a '.$puertoEsperado.'.';
+
+            return $respuesta;
+        }
+
+        return [
+            'ok' => true,
+            'mensaje' => 'Certificado: '.$ssidEsperado.' abierto en '.$puertoEsperado.', VLAN '.$vlan.'. El SSID 1 sigue en '.$nombreCliente.'.',
+            'ssid' => $ssidEsperado,
+            'puerto' => $puertoEsperado,
+            'principal' => $nombreCliente,
+            'vlan' => $vlan,
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, mensaje: string, ssid: string, puerto: string, principal: string, vlan: int}
+     */
+    public function leerCertificacionSegundoSsid(string $ssid, int $vlan, ?string $ssidClienteAntes): array
+    {
+        $ultimo = [
+            'ok' => false,
+            'mensaje' => 'No se pudo releer la ONU.',
+            'ssid' => '',
+            'puerto' => '',
+            'principal' => '',
+            'vlan' => $vlan,
+        ];
+        for ($i = 0; $i < 4; $i++) {
+            if ($i > 0) {
+                sleep(2);
+            }
+            try {
+                $wifi = $this->get('/html/amp/wlanbasic/WlanBasic.asp?2G');
+                $wan = $this->get('/html/bbsp/common/wan_list.asp');
+                $ultimo = self::certificarSegundoSsid(
+                    self::parseWlanInstancias($wifi),
+                    self::parseWanConexiones($wan),
+                    self::parsePolicyRoutes($wan),
+                    $ssid,
+                    $vlan,
+                    $ssidClienteAntes
+                );
+            } catch (Throwable) {
+                continue;
+            }
+            if ($ultimo['ok']) {
+                return $ultimo;
+            }
+        }
+
+        return $ultimo;
     }
 
     /**

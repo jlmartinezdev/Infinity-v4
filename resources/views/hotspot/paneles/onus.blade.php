@@ -11,7 +11,7 @@
     <div class="{{ $card }} p-4 sm:p-5 space-y-4">
         <div>
             <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">Segundo SSID en las ONU</h2>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Marcá una o varias ONU aptas. En cada una se enciende el SSID 2 <b>InterPlus Wi-Fi Zone</b> y se ata a la VLAN 198. El Wi‑Fi del cliente no se cambia. Hasta 80 por vez.</p>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Marcá hasta 10 ONU aptas. Se habilitan de a una: el segundo SSID <b>InterPlus Wi-Fi Zone</b> queda abierto y atado a la VLAN 198. El Wi‑Fi del cliente no se cambia. Si una no certifica o el PPPoE se corta, se frena el lote. La columna GPS sirve para seguirlas en el mapa; sin GPS igual se pueden habilitar.</p>
         </div>
 
         @if(session('success'))
@@ -40,6 +40,9 @@
 
         @if(($onuMasivo['estado'] ?? 'ocioso') !== 'ocioso')
             <div class="text-sm text-gray-700 dark:text-gray-200 space-y-1">
+                @if(($onuMasivo['estado'] ?? '') === 'detenido')
+                    <p>La carga se frenó. Las ONU que seguían en la lista no se tocaron.</p>
+                @endif
                 <p>{{ $onuMasivo['nodo'] }} · {{ $onuMasivo['hechos'] }} de {{ $onuMasivo['total'] }} · {{ $onuMasivo['ok'] }} listas · {{ $onuMasivo['fallos'] }} con falla</p>
                 @if(($onuMasivo['ultimo'] ?? '') !== '')
                     <p>Última: {{ $onuMasivo['ultimo'] }}</p>
@@ -49,7 +52,7 @@
                 <ul class="text-sm space-y-1">
                     @foreach(array_reverse($resultados) as $fila)
                         <li class="{{ ! empty($fila['ok']) ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300' }}">
-                            {{ $fila['cliente'] ?? '' }} — {{ ! empty($fila['ok']) ? 'listo' : ($fila['mensaje'] ?? 'falló') }}
+                            {{ $fila['cliente'] ?? '' }} — {{ ($fila['mensaje'] ?? '') !== '' ? $fila['mensaje'] : (! empty($fila['ok']) ? 'listo' : 'falló') }}
                         </li>
                     @endforeach
                 </ul>
@@ -91,6 +94,7 @@
                         <th class="px-3 py-2">Nodo</th>
                         <th class="px-3 py-2">IP</th>
                         <th class="px-3 py-2">ONU</th>
+                        <th class="px-3 py-2">GPS</th>
                         <th class="px-3 py-2">Ficha</th>
                     </tr>
                 </thead>
@@ -111,11 +115,12 @@
                             <td class="px-3 py-2">{{ $fila['nodo'] !== '' ? $fila['nodo'] : '—' }}</td>
                             <td class="px-3 py-2 font-mono">{{ $fila['ip'] }}</td>
                             <td class="px-3 py-2">{{ $fila['onu'] !== '' ? $fila['onu'] : '—' }}</td>
+                            <td class="px-3 py-2">{{ ! empty($fila['gps']) ? 'En el mapa' : 'Sin GPS' }}</td>
                             <td class="px-3 py-2">{{ $fila['marcada'] ? 'Marcada' : 'Sin marcar' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-3 py-6 text-gray-600 dark:text-gray-300">No hay ONU aptas en este nodo.</td>
+                            <td colspan="7" class="px-3 py-6 text-gray-600 dark:text-gray-300">No hay ONU aptas en este nodo.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -196,12 +201,12 @@
                 window.alert('Marcá al menos una ONU.');
                 return;
             }
-            if (marcadas > 80) {
+            if (marcadas > 10) {
                 event.preventDefault();
-                window.alert('Marcá hasta 80 ONU por vez. Ahora hay ' + marcadas + '.');
+                window.alert('Marcá hasta 10 ONU por vez. Ahora hay ' + marcadas + '.');
                 return;
             }
-            if (!window.confirm('Se habilita el segundo SSID en ' + marcadas + ' ONU. El Wi‑Fi del cliente no se cambia. ¿Seguimos?')) {
+            if (!window.confirm('Se habilita el segundo SSID de a una en ' + marcadas + ' ONU. Si una no certifica o se corta el internet, se frena. ¿Seguimos?')) {
                 event.preventDefault();
             }
         });

@@ -33,17 +33,17 @@ class HuaweiOnuService
      */
     public function configurarHotspot(Servicio $servicio): array
     {
-        return $this->configurarSegundoSsid($servicio);
+        return $this->configurarSegundoSsid($servicio, true);
     }
 
     /**
      * Enciende el segundo SSID 2.4 y lo ata a la VLAN 198. El Wi‑Fi del cliente (SSID 1 y 5 GHz) queda igual.
      *
-     * @return array{success: bool, message: string, via?: string, ssid?: string, vlan?: int, wan?: string, puerto?: string}
+     * @return array{success: bool, message: string, via?: string, ssid?: string, vlan?: int, wan?: string, puerto?: string, punto_hotspot?: bool}
      */
-    public function configurarSegundoSsid(Servicio $servicio): array
+    public function configurarSegundoSsid(Servicio $servicio, bool $marcar = false): array
     {
-        set_time_limit(90);
+        set_time_limit(180);
         $host = $this->hostDe($servicio);
         if ($host === null) {
             return ['success' => false, 'message' => 'El servicio no tiene IP para conectar a la ONU.'];
@@ -52,19 +52,23 @@ class HuaweiOnuService
         try {
             $hecho = $this->webDe($servicio, true)->configurarSegundoSsid(self::HOTSPOT_SSID, self::HOTSPOT_VLAN);
             $this->marcarHuaweiSiFalta($servicio);
-            $this->marcarPuntoHotspot($servicio);
-            $wanTxt = $hecho['wan'] === 'creada'
-                ? 'WAN bridge VLAN '.self::HOTSPOT_VLAN.' creada'
-                : 'WAN bridge VLAN '.self::HOTSPOT_VLAN.' ya estaba';
+            if ($marcar) {
+                $this->marcarPuntoHotspot($servicio);
+            }
+            $mensaje = trim((string) ($hecho['mensaje_cert'] ?? ''));
+            if ($mensaje === '') {
+                $mensaje = 'Segundo SSID listo: '.$hecho['ssid'].' en '.$hecho['puerto'].'. El Wi‑Fi del cliente no se modificó.';
+            }
 
             return [
                 'success' => true,
-                'message' => 'Segundo SSID listo: '.$hecho['ssid'].' en '.$hecho['puerto'].'. '.$wanTxt.'. El Wi‑Fi del cliente no se modificó.',
+                'message' => $mensaje,
                 'via' => 'web',
                 'ssid' => $hecho['ssid'],
                 'vlan' => self::HOTSPOT_VLAN,
                 'wan' => $hecho['wan'],
                 'puerto' => $hecho['puerto'],
+                'punto_hotspot' => $marcar,
             ];
         } catch (Throwable $e) {
             return ['success' => false, 'message' => $e->getMessage()];
@@ -160,7 +164,7 @@ class HuaweiOnuService
         ];
     }
 
-    protected function marcarPuntoHotspot(Servicio $servicio): void
+    public function marcarPuntoHotspot(Servicio $servicio): void
     {
         if ($servicio->punto_hotspot) {
             return;
