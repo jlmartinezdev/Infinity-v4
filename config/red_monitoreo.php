@@ -34,6 +34,7 @@ return [
         ['from' => 'MK-N2-R2', 'to' => 'MK-N6-R1'],
         ['from' => 'MK-N2-R2', 'to' => 'MK-N1-R1'],
         ['from' => 'MK-N1-R1', 'to' => 'MK-N4-01'],
+        ['from' => 'MK-N1-R1', 'to' => 'Mk-N4-02'],
         ['from' => 'MK-N3-FTTH', 'to' => 'MK-N3-R1'],
         ['from' => 'MK-N3-FTTH', 'to' => 'MK-N7-01'],
         ['from' => 'MK-N7-01', 'to' => 'MK-N7-02'],

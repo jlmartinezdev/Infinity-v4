@@ -225,7 +225,7 @@
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
-            <linearGradient id="linkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient id="linkGrad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1200" y2="900">
               <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35" />
               <stop offset="100%" stop-color="#a78bfa" stop-opacity="0.55" />
             </linearGradient>
