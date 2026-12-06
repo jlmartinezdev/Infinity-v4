@@ -190,7 +190,7 @@
         :class="telActivo ? 'wa-chat-open flex' : 'hidden md:flex'"
       >
         <template v-if="telActivo">
-          <header class="wa-header relative z-10 flex items-center gap-3 border-b px-4 py-2.5">
+          <header class="wa-header relative z-10 flex items-center gap-3 border-b px-4 py-1.5">
             <button type="button" class="wa-icon-btn rounded-full p-1.5 md:hidden" title="Volver" @click="cerrarChat">
               <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
@@ -331,10 +331,10 @@
             </div>
           </header>
 
-          <div v-if="puedeEditar" class="wa-asunto relative z-10 flex items-center gap-2 border-b px-4 py-2">
+          <div v-if="puedeEditar" class="wa-asunto relative z-10 flex items-center gap-2 border-b px-4 py-1">
             <label class="wa-muted shrink-0 text-[11px]">Asunto</label>
             <select
-              class="wa-input min-w-0 flex-1 rounded-lg border-0 px-2 py-1.5 text-xs focus:ring-1 focus:ring-[#00a884]"
+              class="wa-input min-w-0 flex-1 rounded-lg border-0 px-2 py-1 text-xs focus:ring-1 focus:ring-[#00a884]"
               :value="hiloMeta.asunto?.id || ''"
               :disabled="guardandoAsunto"
               @change="onAsuntoChange"
@@ -343,7 +343,7 @@
               <option v-for="a in asuntos" :key="a.id" :value="a.id">{{ a.nombre }}</option>
             </select>
           </div>
-          <div v-else-if="hiloMeta.asunto" class="wa-asunto relative z-10 border-b px-4 py-1.5">
+          <div v-else-if="hiloMeta.asunto" class="wa-asunto relative z-10 border-b px-4 py-1">
             <span
               class="inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
               :style="{ backgroundColor: hiloMeta.asunto.color || '#64748b' }"
@@ -561,10 +561,37 @@
             </div>
             <div
               v-if="sugerenciaIa && puedeEditar"
-              class="wa-sugerencia relative z-10 border-t px-3 py-2 text-xs"
+              class="wa-sugerencia relative z-10 border-t px-3 py-1.5 text-xs"
             >
-              <div class="flex items-start justify-between gap-2">
-                <p class="min-w-0 font-semibold leading-snug">{{ sugerenciaMinimizada ? 'Sugerencia IA — no enviada' : 'Sugerencia IA — no enviada. Revisá y mandá cuando esté bien.' }}</p>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p class="min-w-0 shrink-0 font-semibold leading-snug" title="La sugerencia ya está en el cuadro de texto. Revisala y mandala cuando esté bien.">Sugerencia IA · no enviada</p>
+                <div v-if="!sugerenciaMinimizada" class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="wa-sugerencia-enviar rounded-full px-2.5 py-0.5 text-[12px] font-semibold disabled:opacity-40"
+                    :disabled="!puedeEnviarSugerencia || regenerandoSugerencia"
+                    @click="enviarTexto"
+                  >Enviar</button>
+                  <button
+                    type="button"
+                    class="wa-sugerencia-sec rounded-full px-2.5 py-0.5 text-[12px] font-semibold disabled:opacity-40"
+                    :disabled="regenerandoSugerencia || !urls.regenerarSugerenciaIa"
+                    @click="regenerarSugerencia"
+                  >{{ regenerandoSugerencia ? 'Regenerando…' : 'Regenerar' }}</button>
+                  <button
+                    type="button"
+                    class="wa-sugerencia-sec rounded-full px-2.5 py-0.5 text-[12px] font-semibold disabled:opacity-40"
+                    :disabled="regenerandoSugerencia"
+                    @click="descartarSugerencia"
+                  >Descartar</button>
+                  <button
+                    type="button"
+                    class="wa-sugerencia-sec rounded-full px-2.5 py-0.5 text-[12px] font-semibold disabled:opacity-40"
+                    :disabled="regenerandoSugerencia"
+                    @click="mostrarGuiaSugerencia = !mostrarGuiaSugerencia"
+                  >{{ mostrarGuiaSugerencia ? 'Ocultar guía' : 'Guiar' }}</button>
+                </div>
+                <span v-else class="flex-1"></span>
                 <button
                   type="button"
                   class="wa-sugerencia-sec inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
@@ -584,35 +611,10 @@
               <template v-if="!sugerenciaMinimizada">
               <p v-if="sugerenciaIa.escalate" class="mt-0.5">La IA sugiere derivar a un asesor{{ sugerenciaIa.motivo_escalado ? ' (' + sugerenciaIa.motivo_escalado + ')' : '' }}.</p>
               <p
-                v-if="sugerenciaIa.reply"
+                v-if="sugerenciaIa.reply && !sugerenciaEnComposer"
                 class="wa-sugerencia-texto mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-md px-2 py-1.5 text-[12px] leading-snug"
+                title="Texto original de la IA (el cuadro de texto tiene otra versión)"
               >{{ sugerenciaIa.reply }}</p>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  class="wa-sugerencia-enviar rounded-full px-3 py-1 text-[12px] font-semibold disabled:opacity-40"
-                  :disabled="!puedeEnviarSugerencia || regenerandoSugerencia"
-                  @click="enviarTexto"
-                >Enviar sugerencia</button>
-                <button
-                  type="button"
-                  class="wa-sugerencia-sec rounded-full px-3 py-1 text-[12px] font-semibold disabled:opacity-40"
-                  :disabled="regenerandoSugerencia || !urls.regenerarSugerenciaIa"
-                  @click="regenerarSugerencia"
-                >{{ regenerandoSugerencia ? 'Regenerando…' : 'Regenerar' }}</button>
-                <button
-                  type="button"
-                  class="wa-sugerencia-sec rounded-full px-3 py-1 text-[12px] font-semibold disabled:opacity-40"
-                  :disabled="regenerandoSugerencia"
-                  @click="descartarSugerencia"
-                >Descartar</button>
-                <button
-                  type="button"
-                  class="wa-sugerencia-sec rounded-full px-3 py-1 text-[12px] font-semibold disabled:opacity-40"
-                  :disabled="regenerandoSugerencia"
-                  @click="mostrarGuiaSugerencia = !mostrarGuiaSugerencia"
-                >{{ mostrarGuiaSugerencia ? 'Ocultar guía' : 'Guiar respuesta' }}</button>
-              </div>
               <form
                 v-if="mostrarGuiaSugerencia"
                 class="wa-sugerencia-guia mt-2 space-y-1.5"
@@ -662,14 +664,13 @@
             </div>
             <div
               v-else-if="(esperandoSugerenciaIa || regenerandoSugerencia) && puedeEditar"
-              class="wa-sugerencia wa-sugerencia-espera relative z-10 border-t px-3 py-2 text-xs"
+              class="wa-sugerencia wa-sugerencia-espera relative z-10 border-t px-3 py-1.5 text-xs"
             >
-              <p class="font-semibold">{{ regenerandoSugerencia ? 'Regenerando sugerencia…' : 'Generando sugerencia…' }}</p>
-              <p class="mt-0.5 opacity-80">El borrador aparece acá en unos segundos. No hace falta refrescar.</p>
+              <p><span class="font-semibold">{{ regenerandoSugerencia ? 'Regenerando sugerencia…' : 'Generando sugerencia…' }}</span> <span class="opacity-80">Aparece en unos segundos, sin refrescar.</span></p>
             </div>
             <div
               v-else-if="puedeEditar && urls.regenerarSugerenciaIa && !hiloMeta.fuera_ventana"
-              class="wa-sugerencia relative z-10 border-t px-3 py-2 text-xs"
+              class="wa-sugerencia relative z-10 border-t px-3 py-1 text-xs"
             >
               <button
                 type="button"
@@ -715,7 +716,7 @@
                 <p v-if="errorRegenerarSugerencia" class="wa-sugerencia-error text-[11px] font-medium">{{ errorRegenerarSugerencia }}</p>
               </form>
             </div>
-            <form class="wa-composer relative z-10 border-t px-3 py-2.5" @submit.prevent="enviarTexto">
+            <form class="wa-composer relative z-10 border-t px-3 py-2" @submit.prevent="enviarTexto">
               <div v-if="notaAbierta" class="wa-nota-form mb-2 rounded-md px-2.5 py-2">
                 <p class="font-semibold">Nota para el equipo</p>
                 <p class="mt-0.5 opacity-80">Solo la ven en Infinity. No se manda al cliente.</p>
@@ -790,6 +791,7 @@
                   autocomplete="off"
                   class="wa-input max-h-28 min-h-[42px] flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-[15px] focus:ring-0 disabled:opacity-50"
                   :disabled="hiloMeta.fuera_ventana"
+                  :title="hiloMeta.fuera_ventana ? 'Fuera de ventana 24 h: usá una plantilla aprobada' : 'Enter envía · Shift+Enter nueva línea'"
                   @input="onComposerInput"
                   @keydown.enter.exact.prevent="enviarTexto"
                 />
@@ -804,10 +806,6 @@
                   </svg>
                 </button>
               </div>
-              <p class="wa-muted mt-1.5 px-1 text-[11px]">
-                <template v-if="hiloMeta.fuera_ventana">Usá una plantilla aprobada para contactar de nuevo.</template>
-                <template v-else>Enter envía · clip para imagen/PDF · Nota para el equipo · Shift+Enter nueva línea</template>
-              </p>
             </form>
           </template>
           <div v-else-if="puedeEditar" class="wa-composer relative z-10 border-t px-4 py-3 text-xs text-amber-700 dark:text-amber-300/90">
@@ -1517,6 +1515,10 @@ export default {
     },
     sugerenciaIa() {
       return this.hiloMeta?.sugerencia_ia || null;
+    },
+    sugerenciaEnComposer() {
+      const reply = (this.sugerenciaIa?.reply || '').trim();
+      return !!reply && (this.texto || '').trim() === reply;
     },
     puedeEnviarSugerencia() {
       return !!(this.sugerenciaIa?.reply && (this.texto || '').trim() && !this.hiloMeta.fuera_ventana && !this.enviando);
