@@ -15,6 +15,7 @@ use App\Models\Servicio;
 use App\Models\Ticket;
 use App\Services\ClienteContratoService;
 use App\Services\ClientePortalUserService;
+use App\Services\CobrosResumenService;
 use App\Services\FacturacionService;
 use App\Services\Loyalty\PuntosService;
 use App\Services\MikroTikService;
@@ -1265,7 +1266,9 @@ class ClienteController extends Controller
             'estado' => ['required', 'string', 'in:activo,inactivo,suspendido'],
         ]);
 
+        $contabaEnTotal = app(CobrosResumenService::class)->clienteCuentaEnTotalPendiente((int) $cliente->cliente_id);
         $cliente->update($validated);
+        app(CobrosResumenService::class)->sacarPendienteSiDejoDeContar((int) $cliente->cliente_id, $contabaEnTotal);
 
         try {
             // Nunca resetear a documento; solo sincronizar email/nombre portal.

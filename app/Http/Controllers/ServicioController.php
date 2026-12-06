@@ -14,6 +14,7 @@ use App\Models\ServicioConexionEvento;
 use App\Models\Ticket;
 use App\Models\TipoTecnologia;
 use App\Services\ClientePortalUserService;
+use App\Services\CobrosResumenService;
 use App\Services\FacturacionService;
 use App\Services\MikroTikService;
 use App\Services\N7PoolIpGuard;
@@ -376,7 +377,9 @@ class ServicioController extends Controller
                 ->update(['estado' => 'asignada']);
         }
 
+        $contabaEnTotal = app(CobrosResumenService::class)->clienteCuentaEnTotalPendiente((int) $servicio->cliente_id);
         $servicio->update($validated);
+        app(CobrosResumenService::class)->sacarPendienteSiDejoDeContar((int) $servicio->cliente_id, $contabaEnTotal);
 
         $kindAnterior = $this->kindDeTecnologia($planAnterior?->tecnologia_id ? (int) $planAnterior->tecnologia_id : null);
         $planNuevoId = (int) ($validated['plan_id'] ?? 0);
@@ -683,6 +686,7 @@ class ServicioController extends Controller
         $soloEsteServicioNoCancelado = Servicio::where('cliente_id', $clienteId)
             ->where('estado', '!=', Servicio::ESTADO_CANCELADO)
             ->count() === 1;
+        $contabaEnTotal = app(CobrosResumenService::class)->clienteCuentaEnTotalPendiente($clienteId);
 
         $mensaje = '';
         $warning = null;
@@ -717,6 +721,8 @@ class ServicioController extends Controller
 
             return redirect()->back()->with('error', 'No se pudo cancelar el servicio: '.$e->getMessage());
         }
+
+        app(CobrosResumenService::class)->sacarPendienteSiDejoDeContar($clienteId, $contabaEnTotal);
 
         $servicio->refresh();
         $servicio->load('pool.router');
@@ -768,6 +774,7 @@ class ServicioController extends Controller
         $soloEsteServicioNoCancelado = Servicio::where('cliente_id', $clienteId)
             ->where('estado', '!=', Servicio::ESTADO_CANCELADO)
             ->count() === 1;
+        $contabaEnTotal = app(CobrosResumenService::class)->clienteCuentaEnTotalPendiente($clienteId);
 
         $liberoIp = false;
         $liberoPuertoNap = false;
@@ -797,6 +804,8 @@ class ServicioController extends Controller
 
             return redirect()->back()->with('error', 'No se pudo dar de baja el servicio: '.$e->getMessage());
         }
+
+        app(CobrosResumenService::class)->sacarPendienteSiDejoDeContar($clienteId, $contabaEnTotal);
 
         $mensaje = 'Servicio dado de baja sin factura.';
         if ($liberoIp) {

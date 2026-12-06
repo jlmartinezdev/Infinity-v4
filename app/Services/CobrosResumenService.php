@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Cobro;
 use App\Models\CobroResumen;
 use App\Models\FacturaInterna;
+use App\Models\Servicio;
 use App\Support\CobrosMesVentana;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -101,6 +102,71 @@ class CobrosResumenService
         $this->recalcularFacturacionMeses(
             CobrosMesVentana::mesesReferenciaAfectadosPorFactura(Carbon::parse($factura->created_at), $factura)
         );
+    }
+
+    public function clienteCuentaEnTotalPendiente(int $clienteId): bool
+    {
+        $estado = DB::table('clientes')->where('cliente_id', $clienteId)->value('estado');
+        if (! is_string($estado) || $estado === 'inactivo') {
+            return false;
+        }
+
+        return DB::table('servicios')
+            ->where('cliente_id', $clienteId)
+            ->where('estado', '!=', Servicio::ESTADO_CANCELADO)
+            ->exists();
+    }
+
+    /**
+     * Al cancelar o dar de baja, si el cliente deja de contar, resta su saldo del total pendiente.
+     * No borra facturas ni toca lo facturado ni lo cobrado.
+     */
+    public function sacarPendienteSiDejoDeContar(int $clienteId, bool $contabaAntes): void
+    {
+        if (! $contabaAntes || $this->clienteCuentaEnTotalPendiente($clienteId)) {
+            return;
+        }
+
+        $saldo = FacturaInterna::sqlSaldoPendienteExpr();
+        $facturas = DB::table('factura_internas')
+            ->where('cliente_id', $clienteId)
+            ->whereIn('estado', ['pendiente', 'emitida'])
+            ->whereRaw($saldo.' > 0.00001')
+            ->get([
+                'created_at',
+                'periodo_desde',
+                'periodo_hasta',
+                'tipo_factura',
+                DB::raw($saldo.' as saldo'),
+            ]);
+
+        $porMes = [];
+        foreach ($facturas as $factura) {
+            if (! $factura->created_at) {
+                continue;
+            }
+            $mes = CobrosMesVentana::mesCicloDeFactura(
+                Carbon::parse($factura->created_at),
+                $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
+                $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
+                $factura->tipo_factura,
+            )->toDateString();
+            $porMes[$mes] = ($porMes[$mes] ?? 0) + (float) $factura->saldo;
+        }
+
+        foreach ($porMes as $mes => $monto) {
+            $monto = round($monto, 2);
+            if ($monto <= 0) {
+                continue;
+            }
+            $resumen = CobroResumen::query()->where('mes', $mes)->first();
+            if (! $resumen) {
+                continue;
+            }
+            $resumen->update([
+                'total_pendiente' => max(0, round((float) $resumen->total_pendiente - $monto, 2)),
+            ]);
+        }
     }
 
     /**

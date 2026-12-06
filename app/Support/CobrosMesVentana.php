@@ -769,6 +769,7 @@ final class CobrosMesVentana
             ->selectRaw("SUM({$saldo}) as total_pendiente")
             ->whereIn('estado', ['pendiente', 'emitida'])
             ->whereRaw("{$saldo} > 0");
+        self::aplicarClienteCuentaEnTotalPendiente($q);
 
         self::aplicarFiltroFacturasCicloMesReferencia($q, $mesReferencia);
 
@@ -777,6 +778,7 @@ final class CobrosMesVentana
 
     /**
      * Saldo impago de facturas pendiente/emitida, separado por vencimiento.
+     * No incluye clientes dados de baja ni con todos los servicios cancelados. Las facturas quedan guardadas.
      * Vencidas: fecha_vencimiento anterior a hoy. Por vencer: hoy o posterior (o sin fecha).
      *
      * @return array{vencidas: float, por_vencer: float}
@@ -797,6 +799,7 @@ final class CobrosMesVentana
             ", [$hoyStr, $hoyStr])
             ->whereIn('estado', ['pendiente', 'emitida'])
             ->whereRaw($saldo.' > 0');
+        self::aplicarClienteCuentaEnTotalPendiente($q);
 
         if ($mesReferencia !== null) {
             self::aplicarFiltroFacturasCicloMesReferencia($q, $mesReferencia);
@@ -808,6 +811,17 @@ final class CobrosMesVentana
             'vencidas' => (float) ($row->vencidas ?? 0),
             'por_vencer' => (float) ($row->por_vencer ?? 0),
         ];
+    }
+
+    /**
+     * El total pendiente cuenta clientes activos con algún servicio no cancelado.
+     * Una factura cancelada o anulada ya queda afuera por el estado. No se borra nada.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query
+     */
+    private static function aplicarClienteCuentaEnTotalPendiente($query): void
+    {
+        $query->whereRaw(FacturaInterna::sqlClienteCuentaEnTotalPendiente('factura_internas.cliente_id'));
     }
 
     /**
