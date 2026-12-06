@@ -1248,7 +1248,7 @@ class WhatsAppAgentService
      */
     public static function serializarItemHistorial(WhatsappMensaje $mensaje): ?array
     {
-        if (data_get($mensaje->payload, 'oculto_hilo')) {
+        if (data_get($mensaje->payload, 'oculto_hilo') || $mensaje->esNotaEquipo()) {
             return null;
         }
 

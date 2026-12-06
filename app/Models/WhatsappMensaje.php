@@ -14,6 +14,13 @@ class WhatsappMensaje extends Model
 
     public const DIRECCION_SALIDA = 'salida';
 
+    /** Nota interna del equipo. No sale a WhatsApp. */
+    public const TIPO_NOTA = 'nota';
+
+    public const CONTEXTO_NOTA_EQUIPO = 'nota_equipo';
+
+    public const ESTADO_NOTA = 'nota';
+
     public const ESTADO_PENDIENTE = 'pendiente';
 
     public const ESTADO_ENVIADO = 'enviado';
@@ -94,6 +101,12 @@ class WhatsappMensaje extends Model
     public function esSalida(): bool
     {
         return $this->direccion === self::DIRECCION_SALIDA;
+    }
+
+    public function esNotaEquipo(): bool
+    {
+        return $this->tipo === self::TIPO_NOTA
+            || $this->contexto_tipo === self::CONTEXTO_NOTA_EQUIPO;
     }
 
     public function esFallido(): bool

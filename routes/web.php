@@ -381,6 +381,7 @@ Route::middleware(['auth', 'permiso:whatsapp.editar'])->group(function () {
     Route::get('/whatsapp/enviar', [WhatsAppWebController::class, 'enviarForm'])->name('whatsapp.enviar');
     Route::post('/whatsapp/enviar', [WhatsAppWebController::class, 'enviar'])->name('whatsapp.enviar.store');
     Route::post('/whatsapp/enviar-adjunto', [WhatsAppWebController::class, 'enviarAdjunto'])->name('whatsapp.enviar-adjunto');
+    Route::post('/whatsapp/nota', [WhatsAppWebController::class, 'guardarNota'])->name('whatsapp.nota');
     Route::post('/whatsapp/mensajes/{mensaje}/reintentar', [WhatsAppWebController::class, 'reintentar'])->name('whatsapp.reintentar');
     Route::post('/whatsapp/marcar-leidos', [WhatsAppWebController::class, 'marcarLeidos'])->name('whatsapp.marcar-leidos');
     Route::post('/whatsapp/sugerencia-ia/descartar', [WhatsAppWebController::class, 'descartarSugerenciaIa'])->name('whatsapp.sugerencia-ia.descartar');

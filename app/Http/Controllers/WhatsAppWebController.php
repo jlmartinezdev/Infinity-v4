@@ -302,6 +302,7 @@ class WhatsAppWebController extends Controller
                 'asuntos' => route('whatsapp.asuntos.json'),
                 'enviar' => route('whatsapp.enviar.store'),
                 'enviarAdjunto' => route('whatsapp.enviar-adjunto'),
+                'guardarNota' => route('whatsapp.nota'),
                 'descartarSugerenciaIa' => route('whatsapp.sugerencia-ia.descartar'),
                 'regenerarSugerenciaIa' => route('whatsapp.sugerencia-ia.regenerar'),
                 'reintentarTpl' => url('/whatsapp/mensajes/__ID__/reintentar'),
@@ -1606,6 +1607,51 @@ class WhatsAppWebController extends Controller
         ]);
     }
 
+    /**
+     * Nota interna para el equipo. Queda en el hilo y no se envía a WhatsApp.
+     */
+    public function guardarNota(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'telefono' => ['required', 'string', 'max:40'],
+            'texto' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $tel = $this->normalizeTel($validated['telefono']);
+        $texto = trim($validated['texto']);
+        if (! $tel) {
+            return response()->json(['ok' => false, 'error' => 'Teléfono inválido.'], 422);
+        }
+        if ($texto === '') {
+            return response()->json(['ok' => false, 'error' => 'Escribí la nota.'], 422);
+        }
+
+        $previo = WhatsappMensaje::query()->where('telefono', $tel)->latest('id')->first();
+        $clienteId = $previo?->cliente_id;
+        if (! $clienteId) {
+            $cliente = $this->whatsapp->findClienteByPhone($tel);
+            $clienteId = $cliente?->cliente_id;
+        }
+
+        $mensaje = WhatsappMensaje::query()->create([
+            'direccion' => WhatsappMensaje::DIRECCION_SALIDA,
+            'telefono' => $tel,
+            'tipo' => WhatsappMensaje::TIPO_NOTA,
+            'cuerpo' => $texto,
+            'estado' => WhatsappMensaje::ESTADO_NOTA,
+            'cliente_id' => $clienteId ?: null,
+            'usuario_id' => auth()->id() ? (int) auth()->id() : null,
+            'contexto_tipo' => WhatsappMensaje::CONTEXTO_NOTA_EQUIPO,
+            'payload' => ['nota_equipo' => true],
+        ]);
+        $mensaje->load('usuario:usuario_id,name');
+
+        return response()->json([
+            'ok' => true,
+            'mensaje' => $this->serializeMensaje($mensaje),
+        ]);
+    }
+
     public function reintentar(Request $request, WhatsappMensaje $mensaje)
     {
         $wantsJson = $request->expectsJson() || $request->ajax();
@@ -1847,7 +1893,9 @@ class WhatsAppWebController extends Controller
                     ->payload($contacto, (int) auth()->id()),
                 'ultimo_id' => $ultimo?->id,
                 'ultimo_cuerpo' => $ultimo
-                    ? $this->whatsapp->cuerpoVisibleMensaje($ultimo)
+                    ? ($ultimo->esNotaEquipo()
+                        ? 'Nota: '.$this->whatsapp->cuerpoVisibleMensaje($ultimo)
+                        : $this->whatsapp->cuerpoVisibleMensaje($ultimo))
                     : null,
                 'ultimo_direccion' => $ultimo?->direccion,
                 'ultimo_estado' => $ultimo?->estado,

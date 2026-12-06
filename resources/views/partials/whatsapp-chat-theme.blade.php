@@ -139,6 +139,59 @@ html.dark .wa-app, html.dark .wa-ficha, html.dark .wa-chat-menu, html.dark .wa-m
 .wa-app .wa-send { background: var(--wa-send-bg); color: var(--wa-send-fg); }
 .wa-app .wa-empty-icon { background: rgba(0,168,132,.15); color: #00a884; }
 .wa-app .wa-warn { background: var(--wa-warn-bg); color: var(--wa-warn-fg); border-color: var(--wa-border); }
+.wa-app .wa-nota-btn {
+  background: #ffe56a;
+  color: #3f2e04;
+}
+.wa-app .wa-nota-btn:hover { background: #ffd84a; }
+.wa-app .wa-nota {
+  background: #ffe56a;
+  color: #3f2e04;
+  border-radius: 2px 14px 14px 14px;
+  box-shadow: 0 1px 0 rgba(120, 86, 8, 0.28), 0 10px 18px rgba(90, 62, 4, 0.14);
+}
+.wa-app .wa-nota .wa-msg-body,
+html.dark .wa-app .wa-nota,
+html.dark .wa-app .wa-nota .wa-msg-body {
+  color: #3f2e04;
+}
+.wa-app .wa-nota .wa-muted,
+html.dark .wa-app .wa-nota .wa-muted { color: rgba(63, 46, 4, 0.72); }
+.wa-app .wa-nota-form {
+  background: #ffe56a;
+  color: #3f2e04;
+}
+.wa-app .wa-nota-form textarea {
+  background: rgba(255, 255, 255, 0.82);
+  color: #3f2e04;
+}
+.wa-app .wa-nota-form textarea::placeholder { color: rgba(63, 46, 4, 0.55); }
+.wa-app .wa-nota-guardar {
+  background: #3f2e04;
+  color: #ffe56a;
+}
+.wa-app .wa-nota-cancelar {
+  background: rgba(255, 255, 255, 0.7);
+  color: #3f2e04;
+}
+html.dark .wa-app .wa-nota-form {
+  background: #202c33;
+  color: #e9edef;
+  box-shadow: inset 0 0 0 1px #2a3942;
+}
+html.dark .wa-app .wa-nota-form textarea {
+  background: #0b141a;
+  color: #e9edef;
+}
+html.dark .wa-app .wa-nota-form textarea::placeholder { color: #8696a0; }
+html.dark .wa-app .wa-nota-guardar {
+  background: #00a884;
+  color: #111b21;
+}
+html.dark .wa-app .wa-nota-cancelar {
+  background: #2a3942;
+  color: #e9edef;
+}
 .wa-app .wa-sugerencia {
   background: #ecfdf5;
   color: #065f46;

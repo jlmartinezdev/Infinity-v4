@@ -57,6 +57,19 @@ class WhatsAppAgentHistorialTest extends TestCase
         $this->assertNull(WhatsAppAgentService::serializarItemHistorial($vacio));
     }
 
+    public function test_nota_de_equipo_no_entra_al_historial(): void
+    {
+        $nota = new WhatsappMensaje([
+            'direccion' => WhatsappMensaje::DIRECCION_SALIDA,
+            'tipo' => WhatsappMensaje::TIPO_NOTA,
+            'cuerpo' => 'Ya se coordinó la visita, no volver a cortar',
+            'contexto_tipo' => WhatsappMensaje::CONTEXTO_NOTA_EQUIPO,
+            'estado' => WhatsappMensaje::ESTADO_NOTA,
+        ]);
+
+        $this->assertNull(WhatsAppAgentService::serializarItemHistorial($nota));
+    }
+
     public function test_historial_como_texto_ordena_roles(): void
     {
         $texto = WhatsAppAgentService::historialComoTexto([

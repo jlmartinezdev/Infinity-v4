@@ -132,7 +132,7 @@
                 </div>
                 <div class="mt-0.5 flex items-center justify-between gap-2">
                   <p class="wa-muted min-w-0 truncate text-[13px]">
-                    <span v-if="conv.ultimo_direccion !== 'entrada'" class="mr-0.5 inline">
+                    <span v-if="conv.ultimo_direccion !== 'entrada' && conv.ultimo_estado !== 'nota'" class="mr-0.5 inline">
                       <span :class="conv.ultimo_estado === 'leido' ? 'wa-ticks-read' : ''">{{ ticks(conv.ultimo_estado) }}</span>
                     </span>
                     {{ truncate(conv.ultimo_cuerpo || '-', 42) }}
@@ -362,13 +362,16 @@
               <div v-if="mostrarDia(m, idx)" class="my-3 flex justify-center">
                 <span class="wa-day rounded-lg px-3 py-1 text-[12px] shadow">{{ m.dia_label }}</span>
               </div>
-              <div class="flex" :class="m.direccion === 'salida' ? 'justify-end' : 'justify-start'">
+              <div class="flex" :class="m.tipo === 'nota' ? 'justify-center' : (m.direccion === 'salida' ? 'justify-end' : 'justify-start')">
                 <div
-                  class="wa-bubble relative max-w-[85%] px-2.5 py-1.5 shadow-sm sm:max-w-[65%]"
-                  :class="[
-                    m.direccion === 'salida' ? 'wa-bubble-out' : 'wa-bubble-in',
-                    m.direccion === 'salida' && m.estado === 'fallido' ? 'wa-bubble-fail' : '',
-                  ]"
+                  class="relative max-w-[85%] px-2.5 py-1.5 sm:max-w-[65%]"
+                  :class="m.tipo === 'nota'
+                    ? 'wa-nota px-3 py-2 sm:max-w-[24rem]'
+                    : [
+                      'wa-bubble shadow-sm',
+                      m.direccion === 'salida' ? 'wa-bubble-out' : 'wa-bubble-in',
+                      m.direccion === 'salida' && m.estado === 'fallido' ? 'wa-bubble-fail' : '',
+                    ]"
                 >
                   <div
                     v-if="m.direccion === 'salida' && m.estado === 'fallido'"
@@ -377,7 +380,8 @@
                     <span>No enviado</span>
                     <span v-if="m.fallo?.codigo" class="rounded bg-black/10 px-1 font-mono normal-case dark:bg-black/20">#{{ m.fallo.codigo }}</span>
                   </div>
-                  <div v-if="m.tipo !== 'text' && m.tipo !== 'unknown' && m.tipo !== 'reaction'" class="mb-0.5 text-[10px] uppercase tracking-wide opacity-60">
+                  <div v-if="m.tipo === 'nota'" class="mb-0.5 text-[10px] font-semibold uppercase tracking-wide">Nota del equipo</div>
+                  <div v-else-if="m.tipo !== 'text' && m.tipo !== 'unknown' && m.tipo !== 'reaction'" class="mb-0.5 text-[10px] uppercase tracking-wide opacity-60">
                     {{ m.tipo }}<template v-if="m.template_name"> · {{ m.template_name }}</template>
                   </div>
                   <div v-if="m.direccion === 'salida' && m.contexto_tipo === 'app_whatsapp'" class="wa-accent mb-0.5 text-[10px] opacity-80">
@@ -535,7 +539,7 @@
                       >{{ reintentandoId === m.id ? '...' : 'Reintentar' }}</button>
                     </template>
                     <span
-                      v-else-if="m.direccion === 'salida'"
+                      v-else-if="m.direccion === 'salida' && m.tipo !== 'nota'"
                       :title="m.estado"
                       class="text-[14px] leading-none"
                       :class="m.estado === 'leido' ? 'wa-ticks-read' : ''"
@@ -559,7 +563,25 @@
               v-if="sugerenciaIa && puedeEditar"
               class="wa-sugerencia relative z-10 border-t px-3 py-2 text-xs"
             >
-              <p class="font-semibold">Sugerencia IA — no enviada. Revisá y mandá cuando esté bien.</p>
+              <div class="flex items-start justify-between gap-2">
+                <p class="min-w-0 font-semibold leading-snug">{{ sugerenciaMinimizada ? 'Sugerencia IA — no enviada' : 'Sugerencia IA — no enviada. Revisá y mandá cuando esté bien.' }}</p>
+                <button
+                  type="button"
+                  class="wa-sugerencia-sec inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                  :aria-expanded="!sugerenciaMinimizada"
+                  :aria-label="sugerenciaMinimizada ? 'Mostrar sugerencia' : 'Minimizar sugerencia'"
+                  :title="sugerenciaMinimizada ? 'Mostrar' : 'Minimizar'"
+                  @click="sugerenciaMinimizada = !sugerenciaMinimizada"
+                >
+                  <svg v-if="sugerenciaMinimizada" class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                  </svg>
+                  <svg v-else class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              </div>
+              <template v-if="!sugerenciaMinimizada">
               <p v-if="sugerenciaIa.escalate" class="mt-0.5">La IA sugiere derivar a un asesor{{ sugerenciaIa.motivo_escalado ? ' (' + sugerenciaIa.motivo_escalado + ')' : '' }}.</p>
               <p
                 v-if="sugerenciaIa.reply"
@@ -636,6 +658,7 @@
                 </div>
               </form>
               <p v-if="errorRegenerarSugerencia" class="wa-sugerencia-error mt-1.5 text-[11px] font-medium">{{ errorRegenerarSugerencia }}</p>
+              </template>
             </div>
             <div
               v-else-if="(esperandoSugerenciaIa || regenerandoSugerencia) && puedeEditar"
@@ -693,6 +716,30 @@
               </form>
             </div>
             <form class="wa-composer relative z-10 border-t px-3 py-2.5" @submit.prevent="enviarTexto">
+              <div v-if="notaAbierta" class="wa-nota-form mb-2 rounded-md px-2.5 py-2">
+                <p class="font-semibold">Nota para el equipo</p>
+                <p class="mt-0.5 opacity-80">Solo la ven en Infinity. No se manda al cliente.</p>
+                <textarea
+                  v-model="notaTexto"
+                  rows="3"
+                  maxlength="1000"
+                  class="mt-1.5 w-full resize-y rounded-md border-0 px-2 py-1.5 text-[13px] leading-snug"
+                  placeholder="Ej. ya se coordinó la visita, no volver a cortar"
+                ></textarea>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    class="wa-nota-guardar rounded-full px-3 py-1 text-[12px] font-semibold disabled:opacity-40"
+                    :disabled="guardandoNota || !notaTexto.trim()"
+                    @click="guardarNota"
+                  >{{ guardandoNota ? 'Guardando…' : 'Dejar nota' }}</button>
+                  <button
+                    type="button"
+                    class="wa-nota-cancelar rounded-full px-3 py-1 text-[12px] font-semibold"
+                    @click="notaAbierta = false; notaTexto = ''"
+                  >Cancelar</button>
+                </div>
+              </div>
               <div
                 v-if="adjuntoPendiente"
                 class="mb-2 flex items-center gap-2 rounded-lg bg-black/5 px-2 py-1.5 dark:bg-white/5"
@@ -728,6 +775,12 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                   </svg>
                 </button>
+                <button
+                  type="button"
+                  class="wa-nota-btn inline-flex h-[42px] shrink-0 items-center rounded-full px-3 text-[12px] font-semibold"
+                  title="Nota para el equipo. No se envía al cliente."
+                  @click="notaAbierta = !notaAbierta"
+                >Nota</button>
                 <textarea
                   ref="composerInput"
                   v-model="texto"
@@ -753,7 +806,7 @@
               </div>
               <p class="wa-muted mt-1.5 px-1 text-[11px]">
                 <template v-if="hiloMeta.fuera_ventana">Usá una plantilla aprobada para contactar de nuevo.</template>
-                <template v-else>Enter envía · clip para imagen/PDF · Shift+Enter nueva línea</template>
+                <template v-else>Enter envía · clip para imagen/PDF · Nota para el equipo · Shift+Enter nueva línea</template>
               </p>
             </form>
           </template>
@@ -1316,6 +1369,9 @@ export default {
       loadingHilo: false,
       enviando: false,
       adjuntoPendiente: null,
+      notaAbierta: false,
+      notaTexto: '',
+      guardandoNota: false,
       mediaObjectUrls: {},
       mediaFailed: {},
       mediaHydrating: {},
@@ -1330,6 +1386,7 @@ export default {
       regenerandoSugerencia: false,
       errorRegenerarSugerencia: '',
       mostrarGuiaSugerencia: false,
+      sugerenciaMinimizada: false,
       guiaSugerencia: {
         tema: '',
         contexto: '',
@@ -1550,6 +1607,7 @@ export default {
       return name.slice(0, 80);
     },
     ticks(estado) {
+      if (estado === 'nota') return '';
       if (estado === 'leido') return '✓✓';
       if (estado === 'entregado' || estado === 'enviado') return '✓✓';
       if (estado === 'fallido') return '✕';
@@ -1659,6 +1717,9 @@ export default {
       this.textoDesdeIa = false;
       this.errorRegenerarSugerencia = '';
       this.mostrarGuiaSugerencia = false;
+      this.sugerenciaMinimizada = false;
+      this.notaAbierta = false;
+      this.notaTexto = '';
       this.limpiarGuiaSugerencia();
       this.quitarAdjunto();
       this.syncUrl();
@@ -2026,6 +2087,30 @@ export default {
         try { URL.revokeObjectURL(this.adjuntoPendiente.previewUrl); } catch (_) {}
       }
       this.adjuntoPendiente = null;
+    },
+    async guardarNota() {
+      const body = (this.notaTexto || '').trim();
+      if (!this.telActivo || !body || this.guardandoNota || !this.urls.guardarNota) return;
+      this.guardandoNota = true;
+      try {
+        const { data } = await window.axios.post(this.urls.guardarNota, {
+          telefono: this.telActivo,
+          texto: body,
+        }, { headers: { Accept: 'application/json' } });
+        if (data.mensaje) {
+          this.mergeMensajes([data.mensaje]);
+          this.ultimoId = Math.max(this.ultimoId, data.mensaje.id);
+          this.$nextTick(() => this.scrollHilo(true));
+        }
+        this.notaTexto = '';
+        this.notaAbierta = false;
+        this.showToast('Nota guardada', true);
+        await this.cargarConversaciones(true);
+      } catch (e) {
+        this.showToast(e.response?.data?.error || 'No se pudo guardar la nota', false);
+      } finally {
+        this.guardandoNota = false;
+      }
     },
     async enviarTexto() {
       if (!this.telActivo || this.hiloMeta.fuera_ventana || this.enviando) return;

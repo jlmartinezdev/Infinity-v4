@@ -143,8 +143,12 @@ class WhatsappMcpService
                 'telefono' => (string) $row->telefono,
                 'nombre' => $this->nombreVisible($contacto, $ultimo),
                 'sin_leer' => (int) $row->sin_leer,
-                'ultimo' => $this->textoCorto($ultimo?->cuerpo),
-                'ultimo_de' => $ultimo?->direccion === WhatsappMensaje::DIRECCION_ENTRADA ? 'cliente' : 'interplus',
+                'ultimo' => $ultimo?->esNotaEquipo()
+                    ? 'Nota interna: '.$this->textoCorto($ultimo->cuerpo)
+                    : $this->textoCorto($ultimo?->cuerpo),
+                'ultimo_de' => $ultimo?->esNotaEquipo()
+                    ? 'nota_interna'
+                    : ($ultimo?->direccion === WhatsappMensaje::DIRECCION_ENTRADA ? 'cliente' : 'interplus'),
                 'hace' => $ultimo?->created_at?->diffForHumans(),
             ];
         }
@@ -184,8 +188,12 @@ class WhatsappMcpService
             'telefono' => $tel,
             'ventana_24h' => $this->ventanaAbierta($ultimaEntrada),
             'mensajes' => $mensajes->map(fn (WhatsappMensaje $m) => [
-                'de' => $m->direccion === WhatsappMensaje::DIRECCION_ENTRADA ? 'cliente' : 'interplus',
-                'texto' => $this->textoCorto($m->cuerpo, 800) ?: '['.$m->tipo.']',
+                'de' => $m->esNotaEquipo()
+                    ? 'nota_interna'
+                    : ($m->direccion === WhatsappMensaje::DIRECCION_ENTRADA ? 'cliente' : 'interplus'),
+                'texto' => $m->esNotaEquipo()
+                    ? 'NOTA INTERNA, no enviar al cliente: '.($this->textoCorto($m->cuerpo, 800) ?: '')
+                    : ($this->textoCorto($m->cuerpo, 800) ?: '['.$m->tipo.']'),
                 'fecha' => $m->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
             ])->all(),
         ];
