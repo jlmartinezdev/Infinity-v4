@@ -383,6 +383,9 @@
                   <div v-if="m.direccion === 'salida' && m.contexto_tipo === 'app_whatsapp'" class="wa-accent mb-0.5 text-[10px] opacity-80">
                     Desde app WhatsApp
                   </div>
+                  <div v-if="m.direccion === 'salida' && m.contexto_tipo === 'mcp'" class="wa-accent mb-0.5 text-[10px] opacity-80">
+                    Vía MCP
+                  </div>
 
                   <div v-if="m.tipo === 'audio' && m.media_url" class="my-1 min-w-[220px]">
                     <div v-if="mediaHydrating[m.id] && !mediaSrc(m)" class="wa-muted text-xs py-1">Cargando audio…</div>
