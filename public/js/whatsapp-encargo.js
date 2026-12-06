@@ -16,10 +16,11 @@
 
     var estilo = document.createElement('style');
     estilo.textContent = ''
-        + '#wa-encargo{position:fixed;z-index:20;display:flex;align-items:center;gap:8px;padding:6px 12px;background:#0b141a;border-bottom:1px solid #2a3942;color:#e9edef;font:13px/1.3 system-ui,sans-serif;box-sizing:border-box}'
+        + '#wa-encargo{position:fixed;z-index:20;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 12px;background:transparent;border:0;color:#111b21;font:13px/1.3 system-ui,sans-serif;box-sizing:border-box}'
+        + 'html.dark #wa-encargo{color:#e9edef}'
         + 'html.wa-menu-abierto #wa-encargo{visibility:hidden}'
         + '#wa-encargo[hidden]{display:none}'
-        + '#wa-encargo p{margin:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+        + '#wa-encargo p{margin:0;min-width:0;flex:none;max-width:11rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
         + '#wa-encargo-acciones{display:flex;gap:6px;flex:none}'
         + '#wa-encargo button,#wa-encargo-modal button{border:0;border-radius:8px;background:#00a884;color:#fff;font:inherit;font-weight:600;padding:4px 10px;cursor:pointer}'
         + '#wa-encargo button.ghost,#wa-encargo-modal button.ghost{background:transparent;color:#8696a0}'
@@ -47,6 +48,11 @@
         return params.get('tel') || '';
     }
 
+    function soltarHueco() {
+        var fila = document.querySelector('.wa-chat-pane .wa-asunto');
+        if (fila && fila.style.paddingRight) fila.style.paddingRight = '';
+    }
+
     function pintarBarra() {
         var header = document.querySelector('.wa-chat-pane .wa-header');
         var asunto = document.querySelector('.wa-chat-pane .wa-asunto');
@@ -54,37 +60,58 @@
         var acciones = document.getElementById('wa-encargo-acciones');
         if (!header || !tel) {
             barra.hidden = true;
+            soltarHueco();
             return;
         }
         var ancla = (asunto && asunto.getBoundingClientRect().height > 0) ? asunto : header;
         var rect = ancla.getBoundingClientRect();
         if (rect.width < 20) {
             barra.hidden = true;
+            soltarHueco();
             return;
         }
         barra.hidden = false;
-        barra.style.left = rect.left + 'px';
-        barra.style.top = rect.bottom + 'px';
-        barra.style.width = rect.width + 'px';
+        if (ancla === asunto) {
+            barra.style.top = rect.top + 'px';
+            barra.style.height = rect.height + 'px';
+            barra.style.left = 'auto';
+            barra.style.right = Math.max(0, window.innerWidth - rect.right) + 'px';
+            barra.style.width = 'auto';
+            barra.style.maxWidth = Math.max(180, Math.floor(rect.width * 0.58)) + 'px';
+        } else {
+            barra.style.left = rect.left + 'px';
+            barra.style.right = 'auto';
+            barra.style.top = rect.bottom + 'px';
+            barra.style.height = 'auto';
+            barra.style.width = rect.width + 'px';
+            barra.style.maxWidth = 'none';
+            soltarHueco();
+        }
         var enc = actual && actual.encargado;
         if (!enc) {
-            texto.textContent = 'Nadie se encarga de responder';
+            texto.textContent = 'Sin encargado';
         } else if (enc.mio) {
-            texto.textContent = 'Te encargás de responder';
+            texto.textContent = 'Te encargás';
         } else {
-            texto.textContent = 'Se encarga ' + enc.nombre;
+            texto.textContent = enc.nombre;
         }
         var modo = !enc ? 'libre' : (enc.mio ? 'mio' : ('otro:' + enc.nombre));
         if (!cfg.puedeEditar) modo += ':lectura';
-        if (barra.dataset.modo === modo) return;
-        barra.dataset.modo = modo;
-        acciones.innerHTML = '';
-        if (!cfg.puedeEditar) return;
-        if (!enc) {
-            acciones.appendChild(boton('Encargarme', tomar));
-        } else if (enc.mio) {
-            acciones.appendChild(boton('Transferir', abrirTransferir));
-            acciones.appendChild(boton('Dejar', soltar, 'ghost'));
+        if (barra.dataset.modo !== modo) {
+            barra.dataset.modo = modo;
+            acciones.innerHTML = '';
+            if (cfg.puedeEditar) {
+                if (!enc) {
+                    acciones.appendChild(boton('Encargarme', tomar));
+                } else if (enc.mio) {
+                    acciones.appendChild(boton('Transferir', abrirTransferir));
+                    acciones.appendChild(boton('Dejar', soltar, 'ghost'));
+                }
+            }
+        }
+        if (ancla === asunto) {
+            var hueco = (barra.offsetWidth + 8) + 'px';
+            if (asunto.style.paddingRight !== hueco) asunto.style.paddingRight = hueco;
         }
     }
 
