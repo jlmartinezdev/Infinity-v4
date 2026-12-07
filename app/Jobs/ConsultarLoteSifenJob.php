@@ -75,11 +75,22 @@ class ConsultarLoteSifenJob implements ShouldBeUnique, ShouldQueue
                     'error' => $e->getMessage(),
                 ]);
             } else {
+                if ($factura->set_estado_envio === 'consultando') {
+                    $factura->update(['set_estado_envio' => 'en_proceso']);
+                }
                 Log::info('[SIFEN job] Consulta de lote aún pendiente', [
                     'factura_id' => $this->facturaId,
                     'mensaje' => $e->getMessage(),
                 ]);
             }
+        }
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        $factura = Factura::query()->find($this->facturaId);
+        if ($factura && $factura->estado === 'borrador' && $factura->set_estado_envio === 'consultando') {
+            $factura->update(['set_estado_envio' => 'en_proceso']);
         }
     }
 }

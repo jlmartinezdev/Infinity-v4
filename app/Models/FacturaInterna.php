@@ -184,7 +184,7 @@ class FacturaInterna extends Model
 
     public function getSaldoPendienteAttribute(): float
     {
-        if ($this->estado === 'pagada') {
+        if (in_array($this->estado, ['pagada', 'anulada', 'cancelada'], true)) {
             return 0.0;
         }
 

@@ -178,6 +178,72 @@ class FacturacionService
     }
 
     /**
+     * Si el servicio queda con acuerdo de no facturar, cancela las facturas
+     * pendientes de esos períodos que todavía no tienen cobro.
+     *
+     * @return list<int>
+     */
+    public function cancelarFacturasPendientesCubiertasPorAcuerdo(Servicio $servicio): array
+    {
+        $tipo = (string) ($servicio->acuerdo_tipo ?: Servicio::ACUERDO_TIPO_NINGUNO);
+        if (! in_array($tipo, [Servicio::ACUERDO_TIPO_LIBRE, Servicio::ACUERDO_TIPO_MESES], true)) {
+            return [];
+        }
+
+        $facturaIds = FacturaInternaDetalle::query()
+            ->where('servicio_id', $servicio->servicio_id)
+            ->pluck('factura_interna_id')
+            ->unique()
+            ->all();
+        if ($facturaIds === []) {
+            return [];
+        }
+
+        $canceladas = [];
+        $facturas = FacturaInterna::query()->whereIn('id', $facturaIds)->with('detalles')->get();
+        foreach ($facturas as $factura) {
+            if (in_array($factura->estado, ['anulada', 'cancelada', 'pagada'], true)) {
+                continue;
+            }
+            if (! $factura->periodo_desde || ! $factura->periodo_hasta) {
+                continue;
+            }
+            if (! $servicio->acuerdoAplicaEnPeriodo(
+                Carbon::parse($factura->periodo_desde),
+                Carbon::parse($factura->periodo_hasta)
+            )) {
+                continue;
+            }
+            $otrosServicios = $factura->detalles
+                ->contains(fn ($detalle) => $detalle->servicio_id && (int) $detalle->servicio_id !== (int) $servicio->servicio_id);
+            if ($otrosServicios) {
+                continue;
+            }
+            if (DB::table('cobro_factura_interna')->where('factura_interna_id', $factura->id)->exists()) {
+                continue;
+            }
+
+            $nota = 'Cancelada por acuerdo de no facturación.';
+            $obs = trim((string) $factura->observaciones);
+            $factura->update([
+                'estado' => 'cancelada',
+                'observaciones' => $obs === '' ? $nota : $obs.' '.$nota,
+            ]);
+            $this->refrescarResumenMesDeFactura($factura->fresh());
+            $canceladas[] = (int) $factura->id;
+        }
+
+        if ($canceladas !== []) {
+            $this->revisarEstadoPagoServiciosTrasEliminarFacturaInterna(
+                (int) $servicio->cliente_id,
+                [(int) $servicio->servicio_id]
+            );
+        }
+
+        return $canceladas;
+    }
+
+    /**
      * Vuelve a calcular facturado y pendiente del ciclo de esta factura.
      * Sirve al emitir una nota de crédito y al eliminar la factura.
      */

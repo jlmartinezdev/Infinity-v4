@@ -279,6 +279,11 @@ class SifenService
         // Una sola consulta rápida: si aún procesa, el usuario reintenta desde la UI.
         $respuestaSifen = $this->esperarResultadoLoteLocal($factura, $nroLote, pollInmediato: true, maxIntentosOverride: 1);
 
+        // 0364: el lote ya no se puede consultar (48 h). El estado real está en Consulta DE.
+        if (($respuestaSifen['codigo'] ?? '') === '0364' && filled($factura->set_cdc)) {
+            $respuestaSifen = $this->consultarDocumentoPorCdc($factura);
+        }
+
         if (! $respuestaSifen['aprobado']) {
             $factura->update([
                 'set_estado_envio' => ($respuestaSifen['en_proceso'] ?? false) ? 'en_proceso' : 'rechazado',
@@ -299,11 +304,19 @@ class SifenService
         $config = $this->obtenerConfiguracion();
         $qrUrl = (string) $factura->set_qr_url;
         $pdfPath = $this->kudeService->generar($factura, $config, $qrUrl);
+        $fechaAutorizacion = now();
+        if (filled($respuestaSifen['fecha_proceso'] ?? null)) {
+            try {
+                $fechaAutorizacion = Carbon::parse($respuestaSifen['fecha_proceso']);
+            } catch (\Throwable) {
+                $fechaAutorizacion = now();
+            }
+        }
 
         $factura->update([
             'estado' => 'emitida',
             'set_estado_envio' => 'autorizado',
-            'set_fecha_autorizacion' => now(),
+            'set_fecha_autorizacion' => $fechaAutorizacion,
             'set_xml_respuesta' => $respuestaSifen['raw'] ?? null,
             'pdf_path' => $pdfPath,
         ]);
@@ -371,6 +384,26 @@ class SifenService
             'mensaje' => 'Lote en procesamiento',
             'raw' => $factura->set_xml_respuesta,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function consultarDocumentoPorCdc(Factura $factura): array
+    {
+        $raw = $this->soapClient->consultarDe((string) $factura->set_cdc);
+        $resultado = $this->respuestaParser->parsearConsultaDe($raw);
+        $resultado['raw'] = $raw;
+        $resultado['en_proceso'] = (bool) ($resultado['en_proceso'] ?? false);
+        $resultado['lote_inexistente'] = false;
+
+        // 0422 = CDC encontrado, pero sin protocolo legible: no es un rechazo del DE.
+        if (! ($resultado['aprobado'] ?? false) && ($resultado['codigo'] ?? '') === '0422') {
+            $resultado['en_proceso'] = true;
+            $resultado['mensaje'] = 'SIFEN encontró el documento, pero no devolvió el protocolo de autorización. Reintente la consulta.';
+        }
+
+        return $resultado;
     }
 
     /**

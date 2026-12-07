@@ -7,6 +7,7 @@ use App\Jobs\EmitirFacturaSifenJob;
 use App\Models\CedulaPadron;
 use App\Models\Cliente;
 use App\Models\Factura;
+use App\Models\WhatsappMensaje;
 use App\Models\FacturaElectronicaLista;
 use App\Models\FacturacionParametro;
 use App\Models\FacturaDetalle;
@@ -1272,6 +1273,21 @@ class FacturaController extends Controller
         return view('facturas.show', compact('factura'));
     }
 
+    public function ventanaWhatsApp(Request $request): JsonResponse
+    {
+        $telefono = trim((string) $request->query('telefono', ''));
+        if ($telefono === '') {
+            return response()->json([
+                'abierta' => false,
+                'motivo' => 'sin_telefono',
+            ]);
+        }
+
+        return response()->json([
+            'abierta' => WhatsappMensaje::ventana24Abierta($telefono),
+        ]);
+    }
+
     public function enviarWhatsApp(Request $request, Factura $factura, WhatsAppOutboundNotifier $notifier)
     {
         $factura->loadMissing('cliente');
@@ -1693,7 +1709,7 @@ class FacturaController extends Controller
                 ->with('error', 'Esta factura no tiene un lote pendiente de consulta.');
         }
 
-        if ($factura->set_estado_envio === 'consultando') {
+        if ($this->consultaSifenEnCurso($factura)) {
             return redirect()->route('facturas.show', $factura)
                 ->with('warning', 'La consulta ya está en cola. Actualice en unos segundos.');
         }
@@ -1733,7 +1749,7 @@ class FacturaController extends Controller
 
         $encoladas = 0;
         foreach ($facturas as $factura) {
-            if ($factura->set_estado_envio === 'consultando') {
+            if ($this->consultaSifenEnCurso($factura)) {
                 continue;
             }
             $factura->update(['set_estado_envio' => 'consultando']);
@@ -1752,6 +1768,16 @@ class FacturaController extends Controller
                 'warning',
                 $encoladas.' consulta(s) de lote encolada(s) en segundo plano. Actualice el listado en unos segundos.'
             );
+    }
+
+    /**
+     * «consultando» reciente bloquea otro envío. Si el job murió, se puede reintentar.
+     */
+    private function consultaSifenEnCurso(Factura $factura): bool
+    {
+        return $factura->set_estado_envio === 'consultando'
+            && $factura->updated_at !== null
+            && $factura->updated_at->gt(now()->subMinutes(3));
     }
 
     /**

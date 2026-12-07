@@ -501,11 +501,14 @@
                     <button type="button" id="btn-cerrar-filtros-avanzados" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xs font-semibold">Cerrar</button>
                 </div>
 
+                @php
+                    $claseFiltroFe = 'w-full h-10 px-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 shadow-sm focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 dark:[color-scheme:dark]';
+                @endphp
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                     {{-- Tipo de documento --}}
                     <div>
                         <label for="filtro-tipo-doc" class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Tipo de Documento</label>
-                        <select name="tipo_documento" id="filtro-tipo-doc" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                        <select name="tipo_documento" id="filtro-tipo-doc" class="{{ $claseFiltroFe }}">
                             <option value="">Todos los tipos</option>
                             @foreach(App\Models\Factura::tiposDocumento() as $tipoKey => $tipoLabel)
                                 <option value="{{ $tipoKey }}" {{ request('tipo_documento') === $tipoKey ? 'selected' : '' }}>{{ $tipoLabel }}</option>
@@ -516,7 +519,7 @@
                     {{-- Estado SIFEN específico --}}
                     <div>
                         <label for="filtro-sifen-estado" class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Estado SIFEN</label>
-                        <select name="sifen_estado" id="filtro-sifen-estado" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                        <select name="sifen_estado" id="filtro-sifen-estado" class="{{ $claseFiltroFe }}">
                             <option value="">Cualquier estado SIFEN</option>
                             <option value="autorizado" {{ request('sifen_estado') === 'autorizado' ? 'selected' : '' }}>Autorizado por DNIT</option>
                             <option value="rechazado" {{ request('sifen_estado') === 'rechazado' ? 'selected' : '' }}>Rechazado por DNIT</option>
@@ -528,21 +531,21 @@
                     {{-- Fechas de Emisión --}}
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Fecha Emisión Desde</label>
-                        <input type="date" name="desde" value="{{ request('desde') }}" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                        <input type="date" name="desde" value="{{ request('desde') }}" class="{{ $claseFiltroFe }}">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Fecha Emisión Hasta</label>
-                        <input type="date" name="hasta" value="{{ request('hasta') }}" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                        <input type="date" name="hasta" value="{{ request('hasta') }}" class="{{ $claseFiltroFe }}">
                     </div>
 
                     {{-- Fechas de Aprobación SET --}}
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Aprobación SET Desde</label>
-                        <input type="date" name="aprobacion_desde" value="{{ request('aprobacion_desde') }}" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                        <input type="date" name="aprobacion_desde" value="{{ request('aprobacion_desde') }}" class="{{ $claseFiltroFe }}">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Aprobación SET Hasta</label>
-                        <input type="date" name="aprobacion_hasta" value="{{ request('aprobacion_hasta') }}" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                        <input type="date" name="aprobacion_hasta" value="{{ request('aprobacion_hasta') }}" class="{{ $claseFiltroFe }}">
                     </div>
                 </div>
 
@@ -1037,6 +1040,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1" id="wa-modal-subtitulo">
                 Se enviará el comprobante electrónico KuDE en PDF al número indicado.
             </p>
+            <p id="wa-univ-ventana" class="hidden mt-3 rounded-lg border px-3 py-2 text-xs" role="status"></p>
 
             <form id="form-wa-universal-submit" method="POST" action="" class="mt-4 space-y-3">
                 @csrf
@@ -1063,7 +1067,8 @@
 
                 <div class="flex items-center justify-end gap-2 pt-3">
                     <button type="button" class="px-3 py-1.5 text-xs text-gray-600 dark:text-gray-300 font-semibold" data-cerrar-wa>Cancelar</button>
-                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors">
+                    <button type="submit" id="wa-univ-enviar" disabled
+                            class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                         Enviar WhatsApp
                     </button>
                 </div>
@@ -1366,21 +1371,84 @@
     const waOptRegistrado = document.getElementById('wa-univ-opt-registrado');
     const waOptOtro = document.getElementById('wa-univ-opt-otro');
     const waInputOtro = document.getElementById('wa-univ-input-otro');
+    const waBtnEnviar = document.getElementById('wa-univ-enviar');
+    const waVentana = document.getElementById('wa-univ-ventana');
+    const waVentanaUrl = @json(route('facturas.whatsapp-ventana'));
+    let waSeq = 0;
+    let waEnviando = false;
+    let waTimer = null;
+    let waAbierta = false;
 
     function cerrarWa() {
+        if (waEnviando) return;
         if (modalWa) modalWa.classList.add('hidden');
     }
     document.querySelectorAll('[data-cerrar-wa]').forEach(b => b.addEventListener('click', cerrarWa));
 
+    function telefonoElegido() {
+        if (waOptOtro && waOptOtro.checked) {
+            return (waInputOtro.value || '').trim();
+        }
+        return (waLabel.dataset.telefono || '').trim();
+    }
+
+    function pintarVentana(estado) {
+        if (!waVentana || !waBtnEnviar) return;
+        waAbierta = estado === 'abierta';
+        waVentana.classList.remove('hidden');
+        waVentana.className = 'mt-3 rounded-lg border px-3 py-2 text-xs';
+        if (estado === 'abierta') {
+            waVentana.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-800', 'dark:border-emerald-800', 'dark:bg-emerald-950/40', 'dark:text-emerald-200');
+            waVentana.textContent = 'Ventana de 24 horas abierta. Se puede enviar el PDF.';
+        } else if (estado === 'cargando') {
+            waVentana.classList.add('border-gray-200', 'bg-gray-50', 'text-gray-600', 'dark:border-gray-600', 'dark:bg-gray-900/40', 'dark:text-gray-300');
+            waVentana.textContent = 'Revisando la ventana de 24 horas…';
+        } else if (estado === 'sin') {
+            waVentana.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800', 'dark:border-amber-800', 'dark:bg-amber-950/40', 'dark:text-amber-200');
+            waVentana.textContent = 'Indicá un número para revisar la ventana de 24 horas.';
+        } else {
+            waVentana.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800', 'dark:border-amber-800', 'dark:bg-amber-950/40', 'dark:text-amber-200');
+            waVentana.textContent = 'La ventana de 24 horas está cerrada. El PDF solo sale si ese número escribió por WhatsApp en las últimas 24 h.';
+        }
+        waBtnEnviar.disabled = waEnviando || !waAbierta;
+    }
+
+    function consultarVentana() {
+        const tel = telefonoElegido();
+        const seq = ++waSeq;
+        if (!tel) {
+            pintarVentana('sin');
+            return;
+        }
+        pintarVentana('cargando');
+        fetch(waVentanaUrl + '?telefono=' + encodeURIComponent(tel), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        })
+            .then(function (res) { return res.ok ? res.json() : Promise.reject(); })
+            .then(function (data) {
+                if (seq !== waSeq) return;
+                pintarVentana(data && data.abierta ? 'abierta' : 'cerrada');
+            })
+            .catch(function () {
+                if (seq !== waSeq) return;
+                pintarVentana('cerrada');
+            });
+    }
+
     document.addEventListener('click', function (e) {
         const btn = e.target.closest('.js-btn-whatsapp');
-        if (!btn) return;
+        if (!btn || !formWa) return;
         const id = btn.getAttribute('data-id');
         const numero = btn.getAttribute('data-numero');
         const tel = btn.getAttribute('data-telefono') || '';
 
+        waEnviando = false;
+        waBtnEnviar.disabled = true;
+        waBtnEnviar.textContent = 'Enviar WhatsApp';
         formWa.action = '/facturas/' + id + '/whatsapp';
         waSubtitulo.textContent = 'Envío de KuDE en PDF de la factura ' + numero;
+        waLabel.dataset.telefono = tel;
         waLabel.textContent = tel ? tel : 'Sin teléfono registrado';
 
         if (tel) {
@@ -1392,7 +1460,31 @@
         }
         waInputOtro.value = '';
         modalWa.classList.remove('hidden');
+        consultarVentana();
     });
+
+    if (waOptRegistrado) waOptRegistrado.addEventListener('change', consultarVentana);
+    if (waOptOtro) waOptOtro.addEventListener('change', consultarVentana);
+    if (waInputOtro) {
+        waInputOtro.addEventListener('input', function () {
+            clearTimeout(waTimer);
+            waTimer = setTimeout(consultarVentana, 400);
+        });
+    }
+
+    if (formWa) {
+        formWa.addEventListener('submit', function (e) {
+            if (waEnviando || !waAbierta || (waBtnEnviar && waBtnEnviar.disabled)) {
+                e.preventDefault();
+                return;
+            }
+            waEnviando = true;
+            if (waBtnEnviar) {
+                waBtnEnviar.disabled = true;
+                waBtnEnviar.textContent = 'Enviando…';
+            }
+        });
+    }
 
     // ----------------------------------------------------
     // 6. Selección Masiva y Barra de Acciones Flotante

@@ -19,6 +19,7 @@ use App\Support\FacturaReclamoMensaje;
 use App\Support\PendientesResumenPublico;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -803,6 +804,40 @@ class WhatsAppOutboundNotifier
             return ['ok' => false, 'message' => 'Indicá un teléfono o cargá el del cliente.'];
         }
 
+        $telNorm = $this->whatsapp->normalizePhone($telefono) ?? $telefono;
+        if (! WhatsappMensaje::ventana24Abierta($telefono)) {
+            return [
+                'ok' => false,
+                'message' => 'La ventana de 24 horas está cerrada para '.$telNorm.'. El PDF se habilita cuando ese número escribe por WhatsApp.',
+            ];
+        }
+
+        $lockKey = 'wa-kude-envio:'.$factura->id.':'.$telNorm;
+        if (! Cache::add($lockKey, 1, now()->addSeconds(25))) {
+            return [
+                'ok' => false,
+                'message' => 'Ese KuDE ya se está enviando a '.$telNorm.'. Esperá a que termine.',
+            ];
+        }
+
+        $enviado = false;
+        try {
+            $resultado = $this->enviarKudeElectronica($factura, $telefono, $telNorm);
+            $enviado = (bool) ($resultado['ok'] ?? false);
+
+            return $resultado;
+        } finally {
+            if (! $enviado) {
+                Cache::forget($lockKey);
+            }
+        }
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    private function enviarKudeElectronica(Factura $factura, string $telefono, string $telNorm): array
+    {
         $config = SifenConfiguracion::activa();
         if (! $config) {
             return ['ok' => false, 'message' => 'No hay configuración SIFEN activa.'];
@@ -842,7 +877,6 @@ class WhatsAppOutboundNotifier
             'contexto_id' => $factura->id,
         ]);
 
-        $telNorm = $this->whatsapp->normalizePhone($telefono) ?? $telefono;
         $ok = $mensaje->estado !== WhatsappMensaje::ESTADO_FALLIDO;
 
         return $ok

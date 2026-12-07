@@ -394,6 +394,11 @@ class ServicioController extends Controller
         $servicio->load(['pool.router', 'plan.perfilPppoe', 'cliente']);
 
         $mensaje = 'Servicio actualizado correctamente.';
+        $facturasCanceladas = app(FacturacionService::class)->cancelarFacturasPendientesCubiertasPorAcuerdo($servicio);
+        if ($facturasCanceladas !== []) {
+            $numeros = implode(', ', array_map(fn (int $id) => '#'.$id, $facturasCanceladas));
+            $mensaje .= ' Se canceló la factura pendiente '.$numeros.' porque el acuerdo cubre ese período.';
+        }
 
         $debeQuitarSecretoAnterior = $routerOld && $usuarioOld !== ''
             && ($poolOldId !== $poolNewId || $usuarioOld !== $usuarioNew);

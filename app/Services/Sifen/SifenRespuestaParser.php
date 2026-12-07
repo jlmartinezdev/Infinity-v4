@@ -224,6 +224,16 @@ class SifenRespuestaParser
             return $base;
         }
 
+        // El lote solo se puede consultar 48 h. El DE se resuelve después por CDC.
+        if ($codLote === '0364') {
+            $base['aprobado'] = false;
+            $base['en_proceso'] = false;
+            $base['codigo'] = '0364';
+            $base['mensaje'] = $msgLote ?? 'La consulta del lote superó las 48 horas.';
+
+            return $base;
+        }
+
         // 0362 u otros: buscar protocolo del DE (por CDC si se indica).
         if ($cdcEsperado) {
             $prot = $xpath->query(
@@ -244,6 +254,75 @@ class SifenRespuestaParser
 
         $base['codigo'] = $base['codigo'] ?: $codLote;
         $base['mensaje'] = $base['mensaje'] ?: $msgLote;
+
+        return $base;
+    }
+
+    /**
+     * Respuesta de WS Consulta DE (rEnviConsDe).
+     *
+     * @return array{
+     *   codigo: ?string,
+     *   mensaje: ?string,
+     *   estado: ?string,
+     *   cdc: ?string,
+     *   protocolo: ?string,
+     *   aprobado: bool,
+     *   en_proceso: bool,
+     *   lote_inexistente: bool,
+     *   detalles: array<int, array{codigo: ?string, mensaje: ?string}>,
+     *   raw: string,
+     * }
+     */
+    public function parsearConsultaDe(string $xmlRespuesta): array
+    {
+        $base = $this->parsear($xmlRespuesta);
+        $base['en_proceso'] = false;
+        $base['lote_inexistente'] = false;
+
+        $dom = new \DOMDocument;
+        if (! @$dom->loadXML(trim($xmlRespuesta))) {
+            return $base;
+        }
+
+        $xpath = new \DOMXPath($dom);
+        $codigos = $this->xpathTodos($xpath, '//*[local-name()="dCodRes"]');
+        $contenido = $this->xpathTexto($xpath, '//*[local-name()="xContenDE"]');
+        $interno = null;
+
+        if ($contenido) {
+            $decodificado = base64_decode($contenido, true);
+            $xmlInterno = is_string($decodificado) && str_contains($decodificado, '<')
+                ? $decodificado
+                : $contenido;
+            $xmlInterno = html_entity_decode($xmlInterno, ENT_QUOTES | ENT_XML1, 'UTF-8');
+
+            if (str_contains($xmlInterno, '<')) {
+                $interno = $this->parsear($xmlInterno);
+            }
+        }
+
+        // 0422: el DE existe y está aprobado. El lote ya no hace falta.
+        if (in_array('0422', $codigos, true) || ($interno['aprobado'] ?? false)) {
+            $base['aprobado'] = true;
+            $base['en_proceso'] = false;
+            $base['codigo'] = ($interno['aprobado'] ?? false) && filled($interno['codigo'] ?? null)
+                ? $interno['codigo']
+                : '0422';
+            $base['mensaje'] = $this->xpathTexto($xpath, '//*[local-name()="dMsgRes"]') ?: 'CDC encontrado';
+            $base['estado'] = $interno['estado'] ?? 'Aprobado';
+            $base['protocolo'] = $interno['protocolo'] ?? $base['protocolo'];
+            $base['fecha_proceso'] = $this->xpathTexto($xpath, '//*[local-name()="dFecProc"]');
+
+            return $base;
+        }
+
+        if (in_array('0420', $codigos, true)) {
+            $base['aprobado'] = false;
+            $base['codigo'] = '0420';
+            $base['mensaje'] = $this->xpathTexto($xpath, '//*[local-name()="dMsgRes"]')
+                ?? 'CDC inexistente en SIFEN';
+        }
 
         return $base;
     }

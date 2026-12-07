@@ -250,6 +250,7 @@
     <div class="relative mx-auto mt-20 w-full max-w-md rounded-lg border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-800">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Enviar KuDE por WhatsApp</h2>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Se envía el PDF de la factura al número elegido.</p>
+        <p id="wa-kude-ventana" class="hidden mt-3 rounded-lg border px-3 py-2 text-xs" role="status"></p>
 
         <form action="{{ route('facturas.enviar-whatsapp', $factura) }}" method="POST" id="form-wa-kude" class="mt-4 space-y-4">
             @csrf
@@ -281,8 +282,8 @@
                     <svg class="{{ $iconoAccion }}" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     Cancelar
                 </button>
-                <button type="submit" id="btn-wa-kude-enviar"
-                        class="{{ $btnAccion }} bg-emerald-600 text-white hover:bg-emerald-700">
+                <button type="submit" id="btn-wa-kude-enviar" disabled
+                        class="{{ $btnAccion }} bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed">
                     <svg class="{{ $iconoAccion }}" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.034L.789 23.492a.75.75 0 0 0 .917.917l4.458-1.495A11.953 11.953 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.387 0-4.584-.832-6.314-2.222l-.447-.372-2.627.882.882-2.627-.372-.447A9.96 9.96 0 0 1 2 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
                     <span id="btn-wa-kude-enviar-label">Enviar</span>
                 </button>
@@ -302,7 +303,62 @@
     var btnEnviar = document.getElementById('btn-wa-kude-enviar');
     var guardarInput = document.getElementById('wa-guardar-telefono');
     var telRegistrado = @json($telWhatsapp);
+    var ventanaUrl = @json(route('facturas.whatsapp-ventana'));
     var enviando = false;
+    var ventanaAbierta = false;
+    var ventanaSeq = 0;
+    var ventanaTimer = null;
+    var avisoVentana = document.getElementById('wa-kude-ventana');
+
+    function telefonoElegido() {
+        var destino = (modal.querySelector('input[name="destino"]:checked') || {}).value;
+        if (destino === 'otro') return inputOtro ? String(inputOtro.value || '').trim() : '';
+        return String(telRegistrado || '').trim();
+    }
+
+    function pintarVentana(estado) {
+        ventanaAbierta = estado === 'abierta';
+        if (avisoVentana) {
+            avisoVentana.className = 'mt-3 rounded-lg border px-3 py-2 text-xs';
+            if (estado === 'abierta') {
+                avisoVentana.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-800', 'dark:border-emerald-800', 'dark:bg-emerald-950/40', 'dark:text-emerald-200');
+                avisoVentana.textContent = 'Ventana de 24 horas abierta. Se puede enviar el PDF.';
+            } else if (estado === 'cargando') {
+                avisoVentana.classList.add('border-gray-200', 'bg-gray-50', 'text-gray-600', 'dark:border-gray-600', 'dark:bg-gray-900/40', 'dark:text-gray-300');
+                avisoVentana.textContent = 'Revisando la ventana de 24 horas…';
+            } else if (estado === 'sin') {
+                avisoVentana.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800', 'dark:border-amber-800', 'dark:bg-amber-950/40', 'dark:text-amber-200');
+                avisoVentana.textContent = 'Indicá un número para revisar la ventana de 24 horas.';
+            } else {
+                avisoVentana.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800', 'dark:border-amber-800', 'dark:bg-amber-950/40', 'dark:text-amber-200');
+                avisoVentana.textContent = 'La ventana de 24 horas está cerrada. El PDF solo sale si ese número escribió por WhatsApp en las últimas 24 h.';
+            }
+        }
+        if (btnEnviar && !enviando) btnEnviar.disabled = !ventanaAbierta;
+    }
+
+    function consultarVentana() {
+        var tel = telefonoElegido();
+        var seq = ++ventanaSeq;
+        if (!tel) {
+            pintarVentana('sin');
+            return;
+        }
+        pintarVentana('cargando');
+        fetch(ventanaUrl + '?telefono=' + encodeURIComponent(tel), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        })
+            .then(function (res) { return res.ok ? res.json() : Promise.reject(); })
+            .then(function (data) {
+                if (seq !== ventanaSeq) return;
+                pintarVentana(data && data.abierta ? 'abierta' : 'cerrada');
+            })
+            .catch(function () {
+                if (seq !== ventanaSeq) return;
+                pintarVentana('cerrada');
+            });
+    }
 
     function syncDestino() {
         var destino = (modal.querySelector('input[name="destino"]:checked') || {}).value;
@@ -317,6 +373,7 @@
         modal.classList.remove('hidden');
         modal.setAttribute('aria-hidden', 'false');
         syncDestino();
+        consultarVentana();
     }
     function cerrar() {
         modal.classList.add('hidden');
@@ -330,8 +387,17 @@
         });
     });
     radios.forEach(function (r) {
-        r.addEventListener('change', syncDestino);
+        r.addEventListener('change', function () {
+            syncDestino();
+            consultarVentana();
+        });
     });
+    if (inputOtro) {
+        inputOtro.addEventListener('input', function () {
+            clearTimeout(ventanaTimer);
+            ventanaTimer = setTimeout(consultarVentana, 400);
+        });
+    }
     function esc(s) {
         return String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -359,7 +425,7 @@
 
     if (form) {
         form.addEventListener('submit', function (e) {
-            if (enviando) {
+            if (enviando || !ventanaAbierta) {
                 e.preventDefault();
                 return;
             }
@@ -374,6 +440,7 @@
             }
 
             e.preventDefault();
+            if (btnEnviar) btnEnviar.disabled = true;
             cerrar();
 
             if (typeof Swal === 'undefined') {

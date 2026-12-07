@@ -89,6 +89,24 @@ class SifenSoapClient
         return $this->enviarEnvelopeAlEndpoint($endpoint, $envelope);
     }
 
+    public function consultarDe(string $cdc, ?int $dId = null): string
+    {
+        if (! $this->certificadoService->disponible()) {
+            throw new RuntimeException('Certificado SIFEN no configurado para consulta de DE.');
+        }
+
+        $cdc = strtoupper(preg_replace('/[^0-9A-D]/', '', $cdc) ?? '');
+        if (strlen($cdc) !== 44) {
+            throw new RuntimeException('CDC inválido para consulta SIFEN.');
+        }
+
+        $dId = $dId ?? (int) now()->format('YmdHis');
+        $envelope = $this->construirEnvelopeConsultaDe($dId, $cdc);
+        $this->guardarSoapDepuracion($envelope);
+
+        return $this->enviarEnvelopeAlEndpoint($this->endpointConsultaDe(), $envelope);
+    }
+
     private function enviarEnvelopeAlEndpoint(
         string $endpoint,
         string $envelope,
@@ -459,6 +477,22 @@ class SifenSoapClient
         return SifenXmlManipulator::compactar($envelope);
     }
 
+    private function construirEnvelopeConsultaDe(int $dId, string $cdc): string
+    {
+        $envelope = '<?xml version="1.0" encoding="UTF-8"?>'
+            .'<env:Envelope xmlns:env="'.self::NS_SOAP.'">'
+            .'<env:Header/>'
+            .'<env:Body>'
+            .'<rEnviConsDeRequest xmlns="'.self::NS_SIFEN.'">'
+            .'<dId>'.$dId.'</dId>'
+            .'<dCDC>'.$cdc.'</dCDC>'
+            .'</rEnviConsDeRequest>'
+            .'</env:Body>'
+            .'</env:Envelope>';
+
+        return SifenXmlManipulator::compactar($envelope);
+    }
+
     private function esRespuestaSifen(string $response): bool
     {
         return str_contains($response, 'rRetEnviDe')
@@ -469,7 +503,10 @@ class SifenSoapClient
             || str_contains($response, 'gResProcEVe')
             || str_contains($response, 'dProtConsLote')
             || str_contains($response, 'dCodResLot')
-            || str_contains($response, 'dCodRes');
+            || str_contains($response, 'dCodRes')
+            || str_contains($response, 'rResEnviConsDe')
+            || str_contains($response, 'rEnviConsDeResponse')
+            || str_contains($response, 'xContenDE');
     }
 
     private function endpointRecepcion(): string
@@ -510,6 +547,14 @@ class SifenSoapClient
 
         return config("sifen.ws.{$ambiente}.consulta_lote")
             ?: config("sifen.ws.{$ambiente}.consulta_lote_endpoint");
+    }
+
+    private function endpointConsultaDe(): string
+    {
+        $ambiente = config('sifen.ambiente', 'test');
+
+        return config("sifen.ws.{$ambiente}.consulta_de")
+            ?: config("sifen.ws.{$ambiente}.consulta_de_endpoint");
     }
 
     private function endpointEventos(): string
