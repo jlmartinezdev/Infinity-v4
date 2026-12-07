@@ -991,6 +991,14 @@ class WhatsAppOutboundNotifier
             return ['ok' => false, 'message' => 'Indicá un teléfono o cargá el del cliente.'];
         }
 
+        $telNorm = $this->whatsapp->normalizePhone($telefono) ?? $telefono;
+        if (! WhatsappMensaje::ventana24Abierta($telNorm)) {
+            return [
+                'ok' => false,
+                'message' => 'La ventana de 24 horas está cerrada para '.$telNorm.'. La imagen se habilita cuando ese número escribe por WhatsApp.',
+            ];
+        }
+
         $numeroRecibo = (string) ($cobro->numero_recibo ?: (string) $cobro->id);
         $monto = number_format((float) $cobro->monto, 0, ',', '.');
         $fecha = $cobro->fecha_pago?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i');
@@ -1009,7 +1017,6 @@ class WhatsAppOutboundNotifier
             'contexto_id' => $cobro->id,
         ]);
 
-        $telNorm = $this->whatsapp->normalizePhone($telefono) ?? $telefono;
         if ($mensaje->estado === WhatsappMensaje::ESTADO_FALLIDO) {
             return [
                 'ok' => false,

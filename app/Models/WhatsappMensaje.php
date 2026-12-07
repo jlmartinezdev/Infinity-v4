@@ -212,6 +212,23 @@ class WhatsappMensaje extends Model
         ];
     }
 
+    /**
+     * WhatsApp acepta imagen y texto libre solo si ese número escribió en las últimas 24 h.
+     */
+    public static function ventana24Abierta(?string $telefono): bool
+    {
+        $candidatos = app(\App\Services\WhatsApp\WhatsAppPhoneNormalizer::class)->variants($telefono);
+        if ($candidatos === []) {
+            return false;
+        }
+
+        return static::query()
+            ->where('direccion', self::DIRECCION_ENTRADA)
+            ->whereIn('telefono', $candidatos)
+            ->where('created_at', '>=', now()->subHours(24))
+            ->exists();
+    }
+
     /** Chats con un mensaje entrante de hoy que todavía no se leyó. */
     public static function chatsSinLeer(): int
     {
