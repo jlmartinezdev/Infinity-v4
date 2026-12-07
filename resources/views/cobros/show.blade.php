@@ -52,14 +52,6 @@
 
     @if(session('success'))
         <div class="mb-4 print:hidden rounded-lg bg-green-50 dark:bg-green-900/30 text-green-800 dark:text-green-200 px-4 py-3 text-sm">{{ session('success') }}</div>
-        @if(!empty($whatsappImagen))
-            <div class="mb-4 print:hidden rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/40">
-                <p class="text-sm font-medium text-emerald-900 dark:text-emerald-100">El comprobante ya está generado. Enviá la imagen por WhatsApp.</p>
-                <div class="mt-2">
-                    @include('cobros._btn-wa-imagen', ['cobro' => $cobro, 'target' => '#recibo-contenido', 'label' => 'Enviar imagen del comprobante'])
-                </div>
-            </div>
-        @endif
     @endif
     @if(session('error'))
         <div class="mb-4 print:hidden rounded-lg bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-200 px-4 py-3 text-sm">{{ session('error') }}</div>
