@@ -143,6 +143,39 @@ class SorteoNavidadTest extends TestCase
         $this->assertSame('50', $this->sorteo->clasificar(SorteoCampana::activa(), $cliente)['nivel']);
     }
 
+    public function test_pagar_noviembre_despues_del_corte_no_participa_aunque_haya_pagado_antes(): void
+    {
+        $cliente = $this->clienteApp();
+        $this->pagarMes($cliente, '2026-10-01', '2026-10-31', '2026-11-01', '2026-11-05', '2026-11-04 09:00:00');
+        $noviembre = $this->pagarMes($cliente, '2026-11-01', '2026-11-30', '2026-12-01', '2026-12-05', '2026-12-07 10:00:00');
+
+        $this->sorteo->evaluarCobro($noviembre['cobro']);
+
+        $clase = $this->sorteo->clasificar(SorteoCampana::activa(), $cliente->fresh());
+        $this->assertSame('no', $clase['nivel']);
+        $this->assertSame('pago_tarde', $clase['motivo']);
+        $this->assertSame(0, SorteoTicket::query()->where('estado', 'activo')->count());
+    }
+
+    public function test_un_pago_posterior_no_quita_el_cupon_si_noviembre_entro_en_el_corte(): void
+    {
+        [$cliente, $factura] = $this->clienteConFacturaNoviembre();
+        $aTiempo = $this->cobro($cliente, $factura, '2026-12-05 10:00:00');
+        $this->sorteo->evaluarCobro($aTiempo);
+        $extra = Cobro::withoutEvents(fn () => Cobro::create([
+            'cliente_id' => $cliente->cliente_id,
+            'monto' => 1000,
+            'fecha_pago' => '2026-12-07 11:00:00',
+            'forma_pago' => 'efectivo',
+            'numero_recibo' => 'R-extra',
+        ]));
+
+        $this->sorteo->evaluarCobro($extra);
+
+        $this->assertNotSame('no', $this->sorteo->clasificar(SorteoCampana::activa(), $cliente->fresh())['nivel']);
+        $this->assertSame(1, SorteoTicket::query()->where('origen', 'pago')->where('estado', 'activo')->count());
+    }
+
     public function test_pago_el_6_de_diciembre_a_las_0000_no_es_apto(): void
     {
         [$cliente, $factura] = $this->clienteConFacturaNoviembre();

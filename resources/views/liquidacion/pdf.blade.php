@@ -150,6 +150,11 @@
                 <td class="qty">—</td>
                 <td class="num">{{ $bonificaciones ? $fmt($bonificaciones) : '—' }}</td>
             </tr>
+            <tr>
+                <td>Aguinaldo</td>
+                <td class="qty">—</td>
+                <td class="num">{{ $aguinaldo ? $fmt($aguinaldo) : '—' }}</td>
+            </tr>
             <tr class="tot">
                 <td colspan="2">TOTAL HABERES</td>
                 <td class="num">{{ $fmt($total_haberes) }}</td>

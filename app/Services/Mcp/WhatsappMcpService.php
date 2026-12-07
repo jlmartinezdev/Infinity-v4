@@ -6,6 +6,9 @@ use App\Models\WhatsappContacto;
 use App\Models\WhatsappMensaje;
 use App\Services\WhatsApp\ClientePorTelefonoService;
 use App\Services\WhatsApp\WhatsAppService;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -36,7 +39,7 @@ class WhatsappMcpService
             ],
             [
                 'name' => 'whatsapp_hilo',
-                'description' => 'Últimos mensajes de un teléfono. Llamala antes de proponer una respuesta.',
+                'description' => 'Últimos mensajes de un teléfono. Las fotos y las notas de voz del chat vienen adjuntas para que las leas. Llamala antes de proponer una respuesta.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -97,13 +100,30 @@ class WhatsappMcpService
             default => ['error' => 'Herramienta desconocida.'],
         };
 
+        $medios = [];
+        if ($nombre === 'whatsapp_hilo' && isset($datos['medios']) && is_array($datos['medios'])) {
+            $medios = $datos['medios'];
+            unset($datos['medios']);
+        }
+
         $error = isset($datos['error']) || (($datos['enviado'] ?? null) === false && ($datos['motivo'] ?? '') !== 'sin_confirmacion');
+        $content = [[
+            'type' => 'text',
+            'text' => json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) ?: '{}',
+        ]];
+        foreach ($medios as $medio) {
+            if (! is_array($medio) || ! isset($medio['tipo'], $medio['data'], $medio['mime'])) {
+                continue;
+            }
+            $content[] = [
+                'type' => $medio['tipo'],
+                'data' => $medio['data'],
+                'mimeType' => $medio['mime'],
+            ];
+        }
 
         return [
-            'content' => [[
-                'type' => 'text',
-                'text' => json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) ?: '{}',
-            ]],
+            'content' => $content,
             'isError' => $error,
         ];
     }
@@ -184,10 +204,14 @@ class WhatsappMcpService
             ->latest('id')
             ->first();
 
-        return [
-            'telefono' => $tel,
-            'ventana_24h' => $this->ventanaAbierta($ultimaEntrada),
-            'mensajes' => $mensajes->map(fn (WhatsappMensaje $m) => [
+        $legibles = $mensajes
+            ->filter(fn (WhatsappMensaje $m) => in_array($m->tipo, ['image', 'audio'], true) && ! $m->esNotaEquipo())
+            ->slice(-3)
+            ->keyBy(fn (WhatsappMensaje $m) => (int) $m->id);
+        $medios = [];
+        $filas = [];
+        foreach ($mensajes as $m) {
+            $fila = [
                 'de' => $m->esNotaEquipo()
                     ? 'nota_interna'
                     : ($m->direccion === WhatsappMensaje::DIRECCION_ENTRADA ? 'cliente' : 'interplus'),
@@ -195,8 +219,35 @@ class WhatsappMcpService
                     ? 'NOTA INTERNA, no enviar al cliente: '.($this->textoCorto($m->cuerpo, 800) ?: '')
                     : ($this->textoCorto($m->cuerpo, 800) ?: '['.$m->tipo.']'),
                 'fecha' => $m->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
-            ])->all(),
+            ];
+            if ($legibles->has((int) $m->id)) {
+                $medio = $this->medioParaAgente($m);
+                if ($medio !== null) {
+                    $fila['adjunto'] = count($medios) + 1;
+                    $fila['texto'] = $medio['texto'];
+                    $medios[] = [
+                        'tipo' => $medio['tipo'],
+                        'data' => $medio['data'],
+                        'mime' => $medio['mime'],
+                    ];
+                } else {
+                    $fila['texto'] = trim($fila['texto'].' (archivo no adjunto)');
+                }
+            }
+            $filas[] = $fila;
+        }
+
+        $salida = [
+            'telefono' => $tel,
+            'ventana_24h' => $this->ventanaAbierta($ultimaEntrada),
+            'mensajes' => $filas,
         ];
+        if ($medios !== []) {
+            $salida['nota_media'] = 'Las fotos y notas de voz marcadas con adjunto vienen a continuación, en ese orden, para que las leas.';
+            $salida['medios'] = $medios;
+        }
+
+        return $salida;
     }
 
     /**
@@ -302,6 +353,165 @@ class WhatsappMcpService
         }
 
         return trim((string) ($ultimo?->contacto_nombre ?? '')) ?: 'Sin nombre';
+    }
+
+    /**
+     * @return array{tipo: string, data: string, mime: string, texto: string}|null
+     */
+    private function medioParaAgente(WhatsappMensaje $mensaje): ?array
+    {
+        $mensaje = $this->whatsapp->adjuntarMediaLocal($mensaje);
+        $ruta = $this->whatsapp->rutaMediaLocal($mensaje);
+        if ($ruta === null) {
+            return null;
+        }
+
+        $disco = Storage::disk('local');
+        $peso = (int) $disco->size($ruta);
+        if ($peso < 1 || $peso > 2_000_000) {
+            return null;
+        }
+
+        $binario = $disco->get($ruta);
+        if (! is_string($binario) || $binario === '') {
+            return null;
+        }
+
+        $mime = $this->mimeLimpio($this->whatsapp->mimeMediaLocal($mensaje, $disco->path($ruta)));
+        if ($mensaje->tipo === 'image') {
+            if (! in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
+                return null;
+            }
+            $cuerpo = $this->textoPropio($mensaje->cuerpo, ['imagen', 'image']);
+
+            return [
+                'tipo' => 'image',
+                'data' => base64_encode($binario),
+                'mime' => $mime,
+                'texto' => $cuerpo !== '' ? '[imagen] '.$cuerpo : '[imagen]',
+            ];
+        }
+
+        if ($mensaje->tipo !== 'audio') {
+            return null;
+        }
+        if (! str_starts_with($mime, 'audio/')) {
+            $mime = 'audio/ogg';
+        }
+        $transcripcion = $this->transcribirAudio($mensaje, $binario, $mime);
+        $cuerpo = $this->textoPropio($mensaje->cuerpo, ['audio', 'nota de voz']);
+        $texto = $transcripcion !== null
+            ? '[audio] '.$transcripcion
+            : ($cuerpo !== '' ? '[audio] '.$cuerpo : '[audio]');
+
+        return [
+            'tipo' => 'audio',
+            'data' => base64_encode($binario),
+            'mime' => $mime,
+            'texto' => $texto,
+        ];
+    }
+
+    private function transcribirAudio(WhatsappMensaje $mensaje, string $binario, string $mime): ?string
+    {
+        $guardada = trim((string) data_get($mensaje->payload, '_mcp.audio_texto', ''));
+        if ($guardada !== '') {
+            return Str::limit($guardada, 800, '…');
+        }
+
+        $apiKey = trim((string) config('whatsapp.agent.gemini_api_key', ''));
+        if ($apiKey === '') {
+            return null;
+        }
+
+        $modelos = [];
+        $preferido = preg_replace('#^models/#', '', (string) config('whatsapp.agent.gemini_model', 'gemini-2.5-flash'));
+        foreach ([$preferido, 'gemini-3.6-flash', 'gemini-2.0-flash'] as $modelo) {
+            $modelo = trim((string) $modelo);
+            if ($modelo !== '' && ! in_array($modelo, $modelos, true)) {
+                $modelos[] = $modelo;
+            }
+        }
+
+        foreach ($modelos as $modelo) {
+            try {
+                $respuesta = Http::timeout(18)
+                    ->connectTimeout(4)
+                    ->acceptJson()
+                    ->post(
+                        'https://generativelanguage.googleapis.com/v1beta/models/'.$modelo.':generateContent?key='.urlencode($apiKey),
+                        [
+                            'contents' => [[
+                                'parts' => [
+                                    ['text' => 'Transcribí esta nota de voz de un cliente. Devolvé solo lo que se dice, en el idioma original. Si no se entiende, devolvé vacío.'],
+                                    ['inline_data' => [
+                                        'mime_type' => $mime,
+                                        'data' => base64_encode($binario),
+                                    ]],
+                                ],
+                            ]],
+                            'generationConfig' => [
+                                'temperature' => 0,
+                                'maxOutputTokens' => 400,
+                            ],
+                        ]
+                    );
+            } catch (\Throwable $e) {
+                Log::notice('[MCP WhatsApp] Transcripción excepción', [
+                    'mensaje_id' => $mensaje->id,
+                    'modelo' => $modelo,
+                ]);
+
+                continue;
+            }
+
+            if (! $respuesta->successful()) {
+                Log::notice('[MCP WhatsApp] Transcripción HTTP', [
+                    'mensaje_id' => $mensaje->id,
+                    'modelo' => $modelo,
+                    'status' => $respuesta->status(),
+                ]);
+
+                continue;
+            }
+
+            $texto = trim((string) data_get($respuesta->json(), 'candidates.0.content.parts.0.text', ''));
+            $texto = trim($texto, " \t\n\r\0\x0B\"'");
+            if ($texto === '') {
+                continue;
+            }
+            $texto = Str::limit($texto, 800, '…');
+            $payload = is_array($mensaje->payload) ? $mensaje->payload : [];
+            $mcp = is_array($payload['_mcp'] ?? null) ? $payload['_mcp'] : [];
+            $mcp['audio_texto'] = $texto;
+            $payload['_mcp'] = $mcp;
+            $mensaje->payload = $payload;
+            $mensaje->save();
+
+            return $texto;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<string>  $genericos
+     */
+    private function textoPropio(?string $cuerpo, array $genericos): string
+    {
+        $texto = trim((string) $cuerpo);
+        if ($texto === '' || in_array(mb_strtolower($texto), $genericos, true)) {
+            return '';
+        }
+
+        return $this->textoCorto($texto, 400);
+    }
+
+    private function mimeLimpio(string $mime): string
+    {
+        $mime = strtolower(trim(explode(';', $mime)[0]));
+
+        return $mime !== '' ? $mime : 'application/octet-stream';
     }
 
     private function textoCorto(?string $texto, int $max = 240): string

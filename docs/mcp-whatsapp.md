@@ -26,7 +26,7 @@ Conector personalizado (Claude.ai o la app de escritorio):
 Herramientas:
 
 - `whatsapp_pendientes` — chats sin leer
-- `whatsapp_hilo` — mensajes del número
+- `whatsapp_hilo` — mensajes del número. Las últimas fotos y notas de voz vienen adjuntas (imagen o audio) para que el modelo las lea. El audio, si se puede, incluye la transcripción.
 - `whatsapp_contexto` — plan, saldo, estado y zona. Sin cédula ni claves
 - `whatsapp_enviar` — envía texto libre solo dentro de las 24 horas y solo con `confirmar=true`
 

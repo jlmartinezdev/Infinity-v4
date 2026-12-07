@@ -51,6 +51,7 @@ class LiquidacionSueldoController extends Controller
             'horas_feriados' => ['nullable', 'numeric', 'min:0'],
             'monto_feriados' => ['nullable', 'integer', 'min:0'],
             'bonificaciones' => ['nullable', 'integer', 'min:0'],
+            'aguinaldo' => ['nullable', 'integer', 'min:0'],
             'ips' => ['nullable', 'integer', 'min:0'],
             'anticipo' => ['nullable', 'integer', 'min:0'],
             'otros_descuentos' => ['nullable', 'integer', 'min:0'],
@@ -71,8 +72,9 @@ class LiquidacionSueldoController extends Controller
         $extrasNocturnas = (int) ($validated['monto_extras_nocturnas'] ?? 0);
         $feriados = (int) ($validated['monto_feriados'] ?? 0);
         $bonificaciones = (int) ($validated['bonificaciones'] ?? 0);
+        $aguinaldo = (int) ($validated['aguinaldo'] ?? 0);
 
-        $totalHaberes = $salario + $extrasDiurnas + $extrasNocturnas + $feriados + $bonificaciones;
+        $totalHaberes = $salario + $extrasDiurnas + $extrasNocturnas + $feriados + $bonificaciones + $aguinaldo;
 
         $ipsPct = (float) config('liquidacion.ips_porcentaje', 9);
         $ips = isset($validated['ips']) && $request->filled('ips')
@@ -111,6 +113,7 @@ class LiquidacionSueldoController extends Controller
             'horas_feriados' => $validated['horas_feriados'] ?? null,
             'monto_feriados' => $feriados,
             'bonificaciones' => $bonificaciones,
+            'aguinaldo' => $aguinaldo,
             'total_haberes' => $totalHaberes,
             'ips' => $ips,
             'anticipo' => $anticipo,

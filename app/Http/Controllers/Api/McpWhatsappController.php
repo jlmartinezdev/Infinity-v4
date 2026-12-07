@@ -66,7 +66,7 @@ class McpWhatsappController extends Controller
                 'name' => 'infinity-whatsapp',
                 'version' => '1.0.0',
             ],
-            'instructions' => 'Asistente de WhatsApp de Interplus. Antes de proponer, leé whatsapp_pendientes o whatsapp_hilo y whatsapp_contexto. Trato de usted, sin voseo. No inventes saldos, precios ni estados. Mostrá el mensaje y no lo envíes hasta que la persona lo pida de forma explícita. Solo entonces llamá whatsapp_enviar con confirmar=true. Si la ventana de 24 horas está cerrada, no envíes texto libre.',
+            'instructions' => 'Asistente de WhatsApp de Interplus. Antes de proponer, leé whatsapp_pendientes o whatsapp_hilo y whatsapp_contexto. Si el hilo trae una foto o una nota de voz, leelas: la foto viene como imagen y el audio viene con la transcripción de lo que se dijo. Trato de usted, sin voseo. No inventes saldos, precios ni estados. Mostrá el mensaje y no lo envíes hasta que la persona lo pida de forma explícita. Solo entonces llamá whatsapp_enviar con confirmar=true. Si la ventana de 24 horas está cerrada, no envíes texto libre.',
         ];
     }
 

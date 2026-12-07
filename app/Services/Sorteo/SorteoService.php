@@ -398,7 +398,7 @@ class SorteoService
             ? []
             : $this->cobertura($cliente->cliente_id, $facturasPeriodo, $campana->limite(), $excluirCobroId);
 
-        $gate = $this->participaPorPago($campana, $cliente->cliente_id, $excluirCobroId);
+        $gate = $this->participaPorPago($campana, (int) $cliente->cliente_id, $excluirCobroId, $facturasPeriodo, $cobertura);
         $apto = $gate['ok'];
         $motivo = $apto ? null : $gate['motivo'];
         if ($apto && $facturasPeriodo->isEmpty()) {
@@ -1146,15 +1146,41 @@ class SorteoService
     }
 
     /**
-     * Participa quien tiene un cobro hasta el corte de la campaña y saldo pendiente 0.
+     * Con factura del período, participa solo si esa factura quedó cubierta
+     * con pagos hasta el corte y el saldo pendiente es 0.
+     * Sin esa factura, alcanza un pago hasta el corte y saldo 0.
      *
+     * @param  Collection<int, FacturaInterna>|null  $facturasPeriodo
+     * @param  array<int, array{cubierta: bool, fecha: ?Carbon}>|null  $cobertura
      * @return array{ok: bool, motivo: ?string}
      */
-    private function participaPorPago(SorteoCampana $campana, int $clienteId, ?int $excluirCobroId): array
+    private function participaPorPago(SorteoCampana $campana, int $clienteId, ?int $excluirCobroId, ?Collection $facturasPeriodo = null, ?array $cobertura = null): array
     {
         if ($this->saldoPendiente($clienteId) > 0.009) {
             return ['ok' => false, 'motivo' => 'con_saldo'];
         }
+
+        $facturas = $facturasPeriodo ?? $this->facturasDelPeriodo($campana, $clienteId);
+        if ($facturas->isNotEmpty()) {
+            $cobertura ??= $this->cobertura($clienteId, $facturas, $campana->limite(), $excluirCobroId);
+            $cubiertas = $facturas->every(function (FacturaInterna $factura) use ($campana, $excluirCobroId, $cobertura) {
+                if ($cobertura[$factura->id]['cubierta'] ?? false) {
+                    return true;
+                }
+
+                return (float) $factura->total > 0.009
+                    && $this->pagadoHastaElCorte($campana, (int) $factura->id, $excluirCobroId) + 0.05 >= (float) $factura->total;
+            });
+            if ($cubiertas) {
+                return ['ok' => true, 'motivo' => null];
+            }
+            if ($this->tienePago($campana, $clienteId, $excluirCobroId, false)) {
+                return ['ok' => false, 'motivo' => 'pago_tarde'];
+            }
+
+            return ['ok' => false, 'motivo' => 'sin_pago'];
+        }
+
         if ($this->tienePago($campana, $clienteId, $excluirCobroId, true)) {
             return ['ok' => true, 'motivo' => null];
         }
@@ -1172,6 +1198,31 @@ class SorteoService
         }
 
         return $this->deudaPorCliente([$clienteId])[$clienteId] ?? 0.0;
+    }
+
+    private function pagadoHastaElCorte(SorteoCampana $campana, int $facturaId, ?int $excluirCobroId): float
+    {
+        $limite = $campana->limite();
+        if ($this->lote !== null && $excluirCobroId === null) {
+            $filas = $this->lote['pivotes'][$facturaId] ?? [];
+        } else {
+            $filas = DB::table('cobro_factura_interna as p')
+                ->join('cobros as c', 'c.id', '=', 'p.cobro_id')
+                ->where('p.factura_interna_id', $facturaId)
+                ->when($excluirCobroId, fn ($q) => $q->where('p.cobro_id', '!=', $excluirCobroId))
+                ->get(['p.monto', 'c.fecha_pago']);
+        }
+
+        $suma = 0.0;
+        foreach ($filas as $fila) {
+            $fecha = $fila->fecha_pago instanceof Carbon ? $fila->fecha_pago : Carbon::parse($fila->fecha_pago);
+            if ($fecha->gt($limite)) {
+                continue;
+            }
+            $suma += (float) $fila->monto;
+        }
+
+        return round($suma, 2);
     }
 
     private function tienePago(SorteoCampana $campana, int $clienteId, ?int $excluirCobroId, bool $hastaLimite): bool
