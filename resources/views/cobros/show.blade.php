@@ -69,49 +69,83 @@
 @include('cobros._modal-wa-imagen')
 @endif
 @if(config('whatsapp.enabled'))
-<div id="modal-wa-recibo" class="fixed inset-0 z-50 hidden print:hidden" aria-hidden="true">
-    <div class="absolute inset-0 bg-black/50" data-wa-cerrar></div>
-    <div class="relative mx-auto mt-20 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 shadow-xl dark:border-gray-700 dark:bg-gray-800">
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Enviar recibo por WhatsApp</h2>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Elegí a qué número enviar el aviso de pago.</p>
-
-        <form action="{{ route('cobros.enviar-whatsapp', $cobro) }}" method="POST" id="form-wa-recibo" class="mt-4 space-y-4">
-            @csrf
-            <input type="hidden" name="guardar_telefono" id="wa-guardar-telefono" value="0">
-            <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-600 {{ $telRegistrado === '' ? 'opacity-50' : '' }}">
-                <input type="radio" name="destino" value="registrado" class="mt-1 text-emerald-600 focus:ring-emerald-500"
-                       {{ $telRegistrado !== '' ? 'checked' : 'disabled' }}>
-                <span>
-                    <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Número registrado</span>
-                    <span class="block font-mono text-xs text-gray-500 dark:text-gray-400">
-                        {{ $telRegistrado !== '' ? $telRegistrado : 'Sin teléfono en el cliente' }}
-                    </span>
+<div id="modal-wa-recibo" class="fixed inset-0 z-50 hidden print:hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-wa-recibo-titulo">
+    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-wa-cerrar></div>
+    <div class="relative flex min-h-full items-center justify-center p-4">
+        <div class="relative w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
+            <div class="flex items-start gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-700">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400">
+                    <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.034L.789 23.492a.75.75 0 0 0 .917.917l4.458-1.495A11.953 11.953 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.387 0-4.584-.832-6.314-2.222l-.447-.372-2.627.882.882-2.627-.372-.447A9.96 9.96 0 0 1 2 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
                 </span>
-            </label>
-
-            <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-600">
-                <input type="radio" name="destino" value="otro" class="mt-1 text-emerald-600 focus:ring-emerald-500"
-                       {{ $telRegistrado === '' ? 'checked' : '' }}>
-                <span class="min-w-0 flex-1">
-                    <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Otro número</span>
-                    <input type="text" name="telefono" id="wa-telefono-otro" maxlength="40"
-                           placeholder="Ej: 0981 123 456"
-                           class="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
-                           {{ $telRegistrado === '' ? 'required' : 'disabled' }}>
-                </span>
-            </label>
-
-            <div class="flex justify-end gap-2 pt-1">
-                <button type="button" data-wa-cerrar
-                        class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200">
-                    Cancelar
-                </button>
-                <button type="submit" id="btn-wa-recibo-enviar"
-                        class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-70">
-                    Enviar
+                <div class="min-w-0 flex-1">
+                    <h2 id="modal-wa-recibo-titulo" class="text-base font-semibold text-gray-900 dark:text-gray-100">Enviar recibo por WhatsApp</h2>
+                    <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                        Recibo #{{ $cobro->numero_recibo }}@if($cobro->cliente) · {{ trim($cobro->cliente->nombre.' '.$cobro->cliente->apellido) }}@endif
+                    </p>
+                </div>
+                <button type="button" data-wa-cerrar aria-label="Cerrar"
+                        class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
-        </form>
+
+            <form action="{{ route('cobros.enviar-whatsapp', $cobro) }}" method="POST" id="form-wa-recibo">
+                @csrf
+                <input type="hidden" name="guardar_telefono" id="wa-guardar-telefono" value="0">
+
+                <div class="space-y-3 px-5 py-4">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Enviar a</p>
+
+                    <label data-wa-opcion class="flex items-center gap-3 rounded-xl border-2 p-3 transition {{ $telRegistrado === '' ? 'cursor-not-allowed opacity-50' : 'cursor-pointer' }}">
+                        <input type="radio" name="destino" value="registrado" class="h-4 w-4 shrink-0 text-emerald-600 focus:ring-emerald-500"
+                               {{ $telRegistrado !== '' ? 'checked' : 'disabled' }}>
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Número del cliente</span>
+                            @if($telRegistrado !== '')
+                                <span class="block font-mono text-sm text-gray-600 dark:text-gray-300">{{ $telRegistrado }}</span>
+                            @else
+                                <span class="block text-xs text-amber-700 dark:text-amber-300">El cliente no tiene teléfono registrado</span>
+                            @endif
+                        </span>
+                    </label>
+
+                    <label data-wa-opcion class="block cursor-pointer rounded-xl border-2 p-3 transition">
+                        <span class="flex items-center gap-3">
+                            <input type="radio" name="destino" value="otro" class="h-4 w-4 shrink-0 text-emerald-600 focus:ring-emerald-500"
+                                   {{ $telRegistrado === '' ? 'checked' : '' }}>
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Otro número</span>
+                                <span class="block text-xs text-gray-500 dark:text-gray-400">Se puede guardar como teléfono del cliente</span>
+                            </span>
+                        </span>
+                        <span id="wa-telefono-otro-wrap" class="mt-3 block">
+                            <input type="tel" name="telefono" id="wa-telefono-otro" maxlength="40" inputmode="tel" autocomplete="off"
+                                   placeholder="Ej: 0981 123 456"
+                                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 focus:border-emerald-500 focus:ring-emerald-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+                                   {{ $telRegistrado === '' ? 'required' : 'disabled' }}>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-gray-200 bg-gray-50 px-5 py-3 dark:border-gray-700 dark:bg-gray-900/40">
+                    <button type="button" data-wa-cerrar
+                            class="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="btn-wa-recibo-enviar"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-70">
+                        <svg class="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.034L.789 23.492a.75.75 0 0 0 .917.917l4.458-1.495A11.953 11.953 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.387 0-4.584-.832-6.314-2.222l-.447-.372-2.627.882.882-2.627-.372-.447A9.96 9.96 0 0 1 2 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+                        <span data-wa-enviar-texto>Enviar</span>
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 @endif
@@ -160,14 +194,25 @@
     var inputOtro = document.getElementById('wa-telefono-otro');
     var radios = modal.querySelectorAll('input[name="destino"]');
 
+    var wrapOtro = document.getElementById('wa-telefono-otro-wrap');
+    var CLASES_ON = ['border-emerald-500', 'bg-emerald-50', 'dark:bg-emerald-900/20'];
+    var CLASES_OFF = ['border-gray-200', 'dark:border-gray-600'];
+
     function syncDestino() {
         var destino = (modal.querySelector('input[name="destino"]:checked') || {}).value;
         var esOtro = destino === 'otro';
         if (inputOtro) {
             inputOtro.disabled = !esOtro;
             inputOtro.required = esOtro;
-            if (esOtro) inputOtro.focus();
+            if (esOtro) setTimeout(function() { inputOtro.focus(); }, 0);
         }
+        if (wrapOtro) wrapOtro.classList.toggle('hidden', !esOtro);
+        modal.querySelectorAll('[data-wa-opcion]').forEach(function(op) {
+            var radio = op.querySelector('input[name="destino"]');
+            var activa = !!(radio && radio.checked);
+            CLASES_ON.forEach(function(c) { op.classList.toggle(c, activa); });
+            CLASES_OFF.forEach(function(c) { op.classList.toggle(c, !activa); });
+        });
     }
 
     function abrir() {
@@ -190,7 +235,8 @@
         enviando = true;
         if (btnEnviar) {
             btnEnviar.disabled = true;
-            btnEnviar.textContent = 'Enviando…';
+            var texto = btnEnviar.querySelector('[data-wa-enviar-texto]');
+            (texto || btnEnviar).textContent = 'Enviando…';
         }
         modal.querySelectorAll('[data-wa-cerrar]').forEach(function(el) {
             el.disabled = true;
@@ -211,6 +257,10 @@
     radios.forEach(function(r) {
         r.addEventListener('change', syncDestino);
     });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && !enviando && !modal.classList.contains('hidden')) cerrar();
+    });
+    syncDestino();
     if (form) {
         form.addEventListener('submit', function(e) {
             if (enviando) {
