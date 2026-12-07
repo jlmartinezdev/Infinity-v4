@@ -219,10 +219,6 @@
               </p>
               <p class="wa-muted truncate text-[12px]">
                 <span class="font-mono tabular-nums" :title="telActivo">{{ formatoTelefono(telActivo) }}</span>
-                <template v-if="hiloMeta.cliente_id">
-                  · #{{ hiloMeta.cliente_id }}
-                  <template v-if="hiloMeta.cliente_nombre"> {{ hiloMeta.cliente_nombre }}</template>
-                </template>
                 · {{ hiloMeta.total || mensajes.length }} msgs
                 <template v-if="(hiloMeta.fallidos || 0) > 0">
                   · <span class="text-[#ea0038]">{{ hiloMeta.fallidos }} fallido(s)</span>
@@ -565,7 +561,7 @@
             >
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p class="min-w-0 shrink-0 font-semibold leading-snug" title="La sugerencia ya está en el cuadro de texto. Revisala y mandala cuando esté bien.">Sugerencia IA · no enviada</p>
-                <div v-if="!sugerenciaMinimizada" class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     class="wa-sugerencia-enviar rounded-full px-2.5 py-0.5 text-[12px] font-semibold disabled:opacity-40"
@@ -591,24 +587,7 @@
                     @click="mostrarGuiaSugerencia = !mostrarGuiaSugerencia"
                   >{{ mostrarGuiaSugerencia ? 'Ocultar guía' : 'Guiar' }}</button>
                 </div>
-                <span v-else class="flex-1"></span>
-                <button
-                  type="button"
-                  class="wa-sugerencia-sec inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
-                  :aria-expanded="!sugerenciaMinimizada"
-                  :aria-label="sugerenciaMinimizada ? 'Mostrar sugerencia' : 'Minimizar sugerencia'"
-                  :title="sugerenciaMinimizada ? 'Mostrar' : 'Minimizar'"
-                  @click="sugerenciaMinimizada = !sugerenciaMinimizada"
-                >
-                  <svg v-if="sugerenciaMinimizada" class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
-                  </svg>
-                  <svg v-else class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
               </div>
-              <template v-if="!sugerenciaMinimizada">
               <p v-if="sugerenciaIa.escalate" class="mt-0.5">La IA sugiere derivar a un asesor{{ sugerenciaIa.motivo_escalado ? ' (' + sugerenciaIa.motivo_escalado + ')' : '' }}.</p>
               <p
                 v-if="sugerenciaIa.reply && !sugerenciaEnComposer"
@@ -660,7 +639,6 @@
                 </div>
               </form>
               <p v-if="errorRegenerarSugerencia" class="wa-sugerencia-error mt-1.5 text-[11px] font-medium">{{ errorRegenerarSugerencia }}</p>
-              </template>
             </div>
             <div
               v-else-if="(esperandoSugerenciaIa || regenerandoSugerencia) && puedeEditar"
@@ -1384,7 +1362,6 @@ export default {
       regenerandoSugerencia: false,
       errorRegenerarSugerencia: '',
       mostrarGuiaSugerencia: false,
-      sugerenciaMinimizada: false,
       guiaSugerencia: {
         tema: '',
         contexto: '',
@@ -1719,7 +1696,6 @@ export default {
       this.textoDesdeIa = false;
       this.errorRegenerarSugerencia = '';
       this.mostrarGuiaSugerencia = false;
-      this.sugerenciaMinimizada = false;
       this.notaAbierta = false;
       this.notaTexto = '';
       this.limpiarGuiaSugerencia();
