@@ -30,6 +30,7 @@ $result = match ($op) {
     'listarConectados' => $huawei->listarConectados($servicio),
     'listarDhcpLeases' => $huawei->listarDhcpLeases($servicio),
     'configurarHotspot' => $huawei->configurarHotspot($servicio),
+    'configurarSegundoSsid' => $huawei->configurarSegundoSsid($servicio, (bool) ($payload['marcar'] ?? false)),
     'cambiarWifi' => $huawei->cambiarWifi(
         $servicio,
         (string) ($payload['ssid'] ?? ''),

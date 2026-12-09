@@ -161,7 +161,8 @@
                                     : null;
                                 $macOk = preg_match('/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/', (string) $fila['mac']) === 1;
                                 $etiquetaPortal = $fila['origen'] === 'trial' ? 'TRIAL' : 'PORTAL';
-                                $quien = $esPortal ? 'Invitado '.$fila['mac'] : $fila['username'];
+                                $hostname = trim((string) ($fila['hostname'] ?? ''));
+                                $quien = $esPortal ? trim(($hostname !== '' ? $hostname : 'Invitado').' '.$fila['mac']) : $fila['username'];
                                 $estadoCodigo = (string) $fila['estado'];
                                 $estadoTexto = $estadoCodigo !== ''
                                     ? 'Cuenta '.preg_replace('/o$/', 'a', mb_strtolower((string) ($estados[$estadoCodigo] ?? $estadoCodigo)))
@@ -178,12 +179,12 @@
                             <tr class="hotspot-dash-fila {{ $esLocker ? '' : 'bg-amber-50/60 dark:bg-amber-950/20' }}"
                                 data-grupo="{{ $esPortal ? 'trial' : 'cuenta' }}"
                                 data-pct="{{ $pctFila ?? '' }}"
-                                data-buscar="{{ mb_strtolower($fila['username'].' '.$fila['ip'].' '.$fila['mac'].' '.$fila['cliente'].' '.$fila['perfil'].($esPortal ? ' invitado '.$etiquetaPortal : '').($pack ? ' pack comprado '.$pack['cuando'].' '.$pack['plan'] : '')) }}">
+                                data-buscar="{{ mb_strtolower($fila['username'].' '.$fila['ip'].' '.$fila['mac'].' '.$fila['cliente'].' '.$fila['perfil'].' '.$hostname.($esPortal ? ' invitado '.$etiquetaPortal : '').($pack ? ' pack comprado '.$pack['cuando'].' '.$pack['plan'] : '')) }}">
                                 <td class="px-4 py-3">
                                     @if($esPortal)
-                                        <span class="flex items-center gap-2">
-                                            <span class="font-semibold text-gray-900 dark:text-gray-100">Invitado</span>
-                                            <span class="hsd-tag">{{ $etiquetaPortal }}</span>
+                                        <span class="flex items-center gap-2 min-w-0">
+                                            <span class="font-semibold text-gray-900 dark:text-gray-100 truncate" @if($hostname !== '') title="{{ $hostname }}" @endif>{{ $hostname !== '' ? $hostname : 'Invitado' }}</span>
+                                            <span class="hsd-tag shrink-0">{{ $etiquetaPortal }}</span>
                                         </span>
                                     @elseif($esLocker && $fila['username'] !== '—')
                                         <a href="{{ $menuHotspot('usuarios', ['buscar' => $fila['username']]) }}" class="font-semibold {{ $linkUser }}">{{ $fila['username'] }}</a>
@@ -211,12 +212,20 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3 text-gray-700 dark:text-gray-200">
-                                    @include('hotspot._cuota-barra', [
-                                        'perfil' => $fila['origen'] === 'trial' ? '' : $fila['perfil'],
-                                        'vista' => $fila['cuota'] ?? null,
-                                        'trial' => $fila['origen'] === 'trial',
-                                        'trialResta' => ! empty($fila['trial_tiempo']) ? ($fila['cuota']['etiqueta'] ?? '') : '',
-                                    ])
+                                    @if($esPortal && ($fila['origen'] ?? '') !== 'trial' && ! empty($fila['consumo_guardado']))
+                                        <span class="block text-sm tabular-nums text-gray-900 dark:text-gray-100">{{ $fila['consumo_guardado'] }}</span>
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">Consumo guardado</span>
+                                    @else
+                                        @include('hotspot._cuota-barra', [
+                                            'perfil' => $fila['origen'] === 'trial' ? '' : $fila['perfil'],
+                                            'vista' => $fila['cuota'] ?? null,
+                                            'trial' => $fila['origen'] === 'trial',
+                                            'trialResta' => ! empty($fila['trial_tiempo']) ? ($fila['cuota']['etiqueta'] ?? '') : '',
+                                        ])
+                                        @if($esPortal && ! empty($fila['consumo_guardado']))
+                                            <span class="block mt-0.5 text-xs tabular-nums text-gray-500 dark:text-gray-400">{{ $fila['consumo_guardado'] }} guardados</span>
+                                        @endif
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 font-mono text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap"
                                     data-trafico="{{ $fila['mac'] }}"

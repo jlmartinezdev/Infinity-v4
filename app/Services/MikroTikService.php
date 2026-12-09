@@ -13,6 +13,7 @@ use App\Models\RouterScript;
 use App\Models\Servicio;
 use App\Models\ServicioHotspot;
 use App\Support\HotspotLoginBy;
+use App\Support\HotspotSesionOrigen;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RouterOS\Client;
@@ -299,6 +300,53 @@ class MikroTikService
         });
 
         return $dhcpLeases;
+    }
+
+    /**
+     * Hostname del lease DHCP, indexado por MAC. Vacío si el router no responde.
+     *
+     * @return array<string, string>
+     */
+    public function hostnamesDhcpPorMac(Router $router): array
+    {
+        try {
+            $client = $this->connect($router);
+            $raw = $client->query(
+                (new Query('/ip/dhcp-server/lease/print'))
+                    ->equal('.proplist', 'address,mac-address,host-name,status')
+            )->read();
+        } catch (Throwable $e) {
+            Log::warning('MikroTik DHCP hostname failed', ['router' => $router->router_id, 'error' => $e->getMessage()]);
+
+            return [];
+        } finally {
+            $this->disconnect();
+        }
+
+        $nombres = [];
+        foreach (self::mapearDhcpLeases(is_array($raw) ? $raw : []) as $lease) {
+            $nombre = self::hostnameDhcpVisible((string) ($lease['hostname'] ?? ''));
+            $mac = HotspotSesionOrigen::macNormalizada((string) ($lease['mac'] ?? ''));
+            if ($nombre === null || ! HotspotSesionOrigen::esMac($mac)) {
+                continue;
+            }
+            $nombres[$mac] = $nombre;
+        }
+
+        return $nombres;
+    }
+
+    public static function hostnameDhcpVisible(string $valor): ?string
+    {
+        $valor = trim((string) (preg_replace('/[\x00-\x1F\x7F]/', '', $valor) ?? ''));
+        if ($valor === '' || $valor === '*' || strcasecmp($valor, 'unknown') === 0) {
+            return null;
+        }
+        if (HotspotSesionOrigen::esMac($valor)) {
+            return null;
+        }
+
+        return mb_substr($valor, 0, 80);
     }
 
     /**

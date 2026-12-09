@@ -229,6 +229,7 @@ class HotspotOnuMasivoService
             } else {
                 $cliente = trim((string) ($servicio->cliente?->nombre ?? ''));
                 $etiqueta = trim($cliente.' '.$etiqueta);
+                $antes = null;
                 try {
                     $antes = $this->pppoeEnLinea($servicio);
                     $resultado = $this->huawei->configurarSegundoSsid($servicio, false);
@@ -256,13 +257,23 @@ class HotspotOnuMasivoService
                     $bien = false;
                     $mensaje = $e->getMessage() !== '' ? $e->getMessage() : 'No se pudo consultar el PPPoE.';
                 }
+                if (! $bien && $antes === true && self::sePuedeSeguirSinFreno($mensaje)) {
+                    try {
+                        $corte = self::cortePppoe(true, $this->pppoeEnLinea($servicio));
+                    } catch (Throwable) {
+                        $corte = 'No se pudo volver a consultar el PPPoE. Se frenó el lote.';
+                    }
+                    if ($corte !== null) {
+                        $mensaje = $corte;
+                    }
+                }
                 if ($bien) {
                     $estado['ok']++;
                     $estado['ultimo'] = $etiqueta.' listo';
                 } else {
                     $estado['fallos']++;
                     $estado['ultimo'] = $etiqueta.': '.($mensaje !== '' ? $mensaje : 'falló');
-                    $frenar = true;
+                    $frenar = ! self::sePuedeSeguirSinFreno($mensaje);
                 }
             }
             $estado['resultados'][] = [
@@ -314,6 +325,16 @@ class HotspotOnuMasivoService
         return 'El PPPoE estaba en línea y se cortó. Se frenó el lote.';
     }
 
+    public static function esFalloDeLlegada(string $mensaje): bool
+    {
+        return (bool) preg_match('/cURL error (6|7|28|35)|timed out|Connection refused|No route to host|Could not resolve/i', $mensaje);
+    }
+
+    public static function sePuedeSeguirSinFreno(string $mensaje): bool
+    {
+        return self::esFalloDeLlegada($mensaje) || str_contains($mensaje, 'no creó la WAN bridge');
+    }
+
     protected function notaPppoe(?bool $antes): string
     {
         if ($antes === null) {
@@ -358,8 +379,10 @@ class HotspotOnuMasivoService
 
         $log = storage_path('logs/hotspot-onu-ssid2.log');
         $linea = implode(' ', array_map('escapeshellarg', $comando));
+        $cnf = config_path('huawei-openssl-legacy.cnf');
+        $tls = is_file($cnf) ? 'OPENSSL_CONF='.escapeshellarg($cnf).' ' : '';
         $proceso = Process::fromShellCommandline(
-            'nohup '.$linea.' >> '.escapeshellarg($log).' 2>&1 &',
+            'nohup '.$tls.$linea.' >> '.escapeshellarg($log).' 2>&1 &',
             base_path()
         );
         $proceso->setOptions(['create_new_console' => true]);

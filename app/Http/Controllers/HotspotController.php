@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Helpers\MapsUrlHelper;
 use App\Models\Cliente;
+use App\Models\HotspotInvitadoConsumo;
 use App\Models\HotspotPerfil;
 use App\Models\HotspotPlan;
 use App\Models\HotspotVenta;
@@ -12,6 +13,7 @@ use App\Models\Nodo;
 use App\Models\Router;
 use App\Models\Servicio;
 use App\Models\ServicioHotspot;
+use App\Services\Hotspot\HotspotInvitadoConsumoService;
 use App\Services\Hotspot\HotspotOnuMasivoService;
 use App\Services\MikroTikService;
 use App\Services\RadiusHotspotSyncService;
@@ -274,6 +276,8 @@ class HotspotController extends Controller
             $sesiones[$i]['consumo'] = $sesiones[$i]['cuota']['etiqueta'];
         }
 
+        $sesiones = $this->anotarInvitados($sesiones, $selectedRouter, $mikrotik);
+
         $ultimasConexiones = [];
         foreach ($radius->ultimasConexionesPorUsuarios($offline->pluck('username')->all()) as $usuario => $ultima) {
             $ultimasConexiones[$usuario] = [
@@ -530,7 +534,84 @@ class HotspotController extends Controller
                 'centro_unit' => 'MB',
                 'tiene_cuota' => false,
             ],
+            'hostname' => null,
+            'consumo_guardado' => null,
         ];
+    }
+
+    /**
+     * El invitado del portal no tiene cuenta. El nombre sale del lease DHCP y el consumo se acumula por MAC.
+     *
+     * @param  list<array<string, mixed>>  $sesiones
+     * @return list<array<string, mixed>>
+     */
+    private function anotarInvitados(array $sesiones, ?Router $router, MikroTikService $mikrotik): array
+    {
+        if (! $router || $sesiones === []) {
+            return $sesiones;
+        }
+
+        $hayInvitado = false;
+        foreach ($sesiones as $fila) {
+            if (in_array($fila['origen'] ?? '', ['sin-sesion', 'sin-usuario', 'trial'], true)) {
+                $hayInvitado = true;
+                break;
+            }
+        }
+        if (! $hayInvitado) {
+            return $sesiones;
+        }
+
+        try {
+            $hostnames = $mikrotik->hostnamesDhcpPorMac($router);
+        } catch (\Throwable) {
+            $hostnames = [];
+        }
+
+        $consumo = app(HotspotInvitadoConsumoService::class);
+        foreach ($sesiones as $i => $fila) {
+            if (! in_array($fila['origen'] ?? '', ['sin-sesion', 'sin-usuario', 'trial'], true)) {
+                continue;
+            }
+            $mac = HotspotSesionOrigen::macNormalizada((string) ($fila['mac'] ?? ''));
+            if (! HotspotSesionOrigen::esMac($mac)) {
+                continue;
+            }
+            $hostname = $hostnames[$mac] ?? null;
+            $ip = (string) ($fila['ip'] ?? '');
+            $bajada = $fila['bytes_bajada'] ?? null;
+            $subida = $fila['bytes_subida'] ?? null;
+            $bajada = is_int($bajada) ? $bajada : null;
+            $subida = is_int($subida) ? $subida : null;
+
+            try {
+                $registro = $consumo->registrar(
+                    (int) $router->router_id,
+                    $mac,
+                    $hostname,
+                    $ip,
+                    $bajada,
+                    $subida
+                );
+            } catch (\Throwable) {
+                try {
+                    $registro = HotspotInvitadoConsumo::query()
+                        ->where('router_id', $router->router_id)
+                        ->where('mac', $mac)
+                        ->first();
+                } catch (\Throwable) {
+                    $registro = null;
+                }
+            }
+
+            $nombre = $hostname ?: trim((string) ($registro?->hostname ?? ''));
+            $sesiones[$i]['hostname'] = $nombre !== '' ? $nombre : null;
+            if ($registro) {
+                $sesiones[$i]['consumo_guardado'] = HotspotInvitadoConsumoService::texto($registro->total());
+            }
+        }
+
+        return $sesiones;
     }
 
     /**

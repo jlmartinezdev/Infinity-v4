@@ -71,7 +71,17 @@ class HuaweiOnuService
                 'punto_hotspot' => $marcar,
             ];
         } catch (Throwable $e) {
-            return ['success' => false, 'message' => $e->getMessage()];
+            $fallo = ['success' => false, 'message' => $e->getMessage()];
+            if ($this->puedeReintentarTlsLegacy($fallo)) {
+                $reintento = $this->ejecutarConTlsLegacy('configurarSegundoSsid', (int) $servicio->servicio_id, [
+                    'marcar' => $marcar,
+                ]);
+                if (is_array($reintento)) {
+                    return $reintento;
+                }
+            }
+
+            return $fallo;
         }
     }
 
@@ -990,6 +1000,13 @@ class HuaweiOnuService
         return $cliError ? $cliError.' · Web: '.$webError : $webError;
     }
 
+    protected function puedeReintentarTlsLegacy(array $result): bool
+    {
+        $ya = getenv('OPENSSL_CONF');
+
+        return ($ya === false || $ya === '') && self::esErrorTlsLegacy($result);
+    }
+
     public static function esErrorTlsLegacy(array $result): bool
     {
         if (($result['success'] ?? true) !== false) {
@@ -1052,7 +1069,7 @@ class HuaweiOnuService
                 break;
             }
             usleep(100000);
-        } while ((time() - $inicio) < 50);
+        } while ((time() - $inicio) < ($operacion === 'configurarSegundoSsid' ? 180 : 50));
 
         $stdout .= (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
