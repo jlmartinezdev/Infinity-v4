@@ -59,7 +59,7 @@ class ClientePortalUserService
 
         $cliente = Cliente::where('cedula', $raw)->first();
         if ($cliente) {
-            return $cliente;
+            return $this->preferirClienteConServicio($cliente, self::normalizarDocumento($raw));
         }
 
         $sinSep = self::documentoSinSeparadores($raw);
@@ -71,7 +71,7 @@ class ClientePortalUserService
                 )
                 ->first();
             if ($cliente) {
-                return $cliente;
+                return $this->preferirClienteConServicio($cliente, self::normalizarDocumento($sinSep));
             }
         }
 
@@ -87,12 +87,37 @@ class ClientePortalUserService
         }
 
         // Cédula en BD con separadores (1.234.567) vs dígitos puros.
-        return Cliente::query()
+        $cliente = Cliente::query()
             ->whereRaw(
                 "REPLACE(REPLACE(REPLACE(REPLACE(cedula, '.', ''), '-', ''), ' ', ''), '/', '') = ?",
                 [$digits]
             )
             ->first();
+
+        return $this->preferirClienteConServicio($cliente, $digits);
+    }
+
+    /**
+     * Si el documento cayó en un cliente duplicado sin servicio, y hay uno solo
+     * con la misma cédula más el dígito verificador y con servicio, usa ese.
+     */
+    private function preferirClienteConServicio(?Cliente $cliente, string $digits): ?Cliente
+    {
+        if (! $cliente || strlen($digits) < 5 || $cliente->servicios()->exists()) {
+            return $cliente;
+        }
+
+        $conServicio = Cliente::query()
+            ->where('cliente_id', '!=', $cliente->cliente_id)
+            ->whereRaw(
+                "REPLACE(REPLACE(REPLACE(REPLACE(cedula, '.', ''), '-', ''), ' ', ''), '/', '') LIKE ?",
+                [$digits.'_']
+            )
+            ->get()
+            ->filter(fn (Cliente $otro) => $otro->servicios()->exists())
+            ->values();
+
+        return $conServicio->count() === 1 ? $conServicio->first() : $cliente;
     }
 
     /**

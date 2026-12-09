@@ -3,9 +3,12 @@
 namespace App\Services\Loyalty;
 
 use App\Models\Canje;
+use App\Models\CobroResumen;
 use App\Models\FacturaInterna;
 use App\Models\FacturaInternaDetalle;
 use App\Models\Premio;
+use App\Support\CobrosMesVentana;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class CanjeService
@@ -111,8 +114,99 @@ class CanjeService
                 ]);
             }
 
+            $this->aplicarBienvenidaEnFacturaAbierta($canje);
+
             return $canje->load('premio');
         });
+    }
+
+    /**
+     * Si el cliente ya tiene la factura del mes abierta y sin cobro, el 10% de bienvenida
+     * baja ese total ahora. Si todavía no hay factura, el canje sigue pendiente para la próxima.
+     */
+    public function aplicarBienvenidaEnFacturaAbierta(Canje $canje): void
+    {
+        $canje->loadMissing('premio');
+        $premio = $canje->premio;
+        if (! $this->esPremioBienvenidaApp($premio) || $canje->factura_interna_id) {
+            return;
+        }
+        if (! in_array($canje->estado, [Canje::ESTADO_PENDIENTE, Canje::ESTADO_APROBADO], true)) {
+            return;
+        }
+
+        $factura = FacturaInterna::query()
+            ->where('cliente_id', $canje->cliente_id)
+            ->where(function ($q) {
+                $q->whereNull('tipo_factura')->orWhere('tipo_factura', FacturaInterna::TIPO_SERVICIO);
+            })
+            ->whereIn('estado', ['pendiente', 'emitida'])
+            ->where('total', '>', 0.009)
+            ->whereDoesntHave('detalles', function ($q) {
+                $q->where('descripcion', 'like', 'Descuento Bienvenida App%');
+            })
+            ->orderByDesc('id')
+            ->first();
+        if (! $factura) {
+            return;
+        }
+
+        $cobrado = round((float) DB::table('cobro_factura_interna')->where('factura_interna_id', $factura->id)->sum('monto'), 2);
+        if ($cobrado > 0.009) {
+            return;
+        }
+
+        $antes = round((float) $factura->total, 2);
+        $subtotal = (float) $factura->subtotal;
+        $impuestos = (float) $factura->total_impuestos;
+        $total = $antes;
+        $impuestoId = FacturaInternaDetalle::query()
+            ->where('factura_interna_id', $factura->id)
+            ->whereNotNull('impuesto_id')
+            ->value('impuesto_id');
+
+        $this->aplicarDescuentosEnFactura($factura, $subtotal, $impuestos, $total, $impuestoId ? (int) $impuestoId : null);
+        $factura->refresh();
+        $baja = round($antes - (float) $factura->total, 2);
+        if ($baja <= 0.009) {
+            return;
+        }
+
+        $this->restarDescuentoDelResumen($factura, $baja);
+    }
+
+    private function esPremioBienvenidaApp(?Premio $premio): bool
+    {
+        return $premio
+            && $premio->esDescuentoFactura()
+            && str_starts_with((string) $premio->nombre, 'Bienvenida App');
+    }
+
+    private function restarDescuentoDelResumen(FacturaInterna $factura, float $monto): void
+    {
+        if ($monto <= 0.009 || ! $factura->created_at) {
+            return;
+        }
+
+        $mes = CobrosMesVentana::mesCicloDeFactura(
+            Carbon::parse($factura->created_at),
+            $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
+            $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
+            $factura->tipo_factura,
+        )->toDateString();
+
+        $resumen = CobroResumen::query()->where('mes', $mes)->first();
+        if (! $resumen) {
+            return;
+        }
+
+        $cambios = [
+            'total_facturado' => max(0, round((float) $resumen->total_facturado - $monto, 2)),
+        ];
+        if (in_array($factura->estado, ['pendiente', 'emitida'], true)) {
+            $cambios['total_pendiente'] = max(0, round((float) $resumen->total_pendiente - $monto, 2));
+        }
+        $resumen->update($cambios);
     }
 
     public function marcarPreparacion(Canje $canje, ?int $staffId = null): Canje
