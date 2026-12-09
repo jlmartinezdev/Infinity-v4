@@ -176,7 +176,7 @@ final class CwmpValues
     }
 
     /**
-     * Redes WiFi con path de KeyPassphrase para SetParameterValues.
+     * Redes WiFi con el path de clave que el CPE publica (KeyPassphrase o X_TP_PreSharedKey).
      * No incluye la clave actual: el ACS casi nunca la devuelve.
      *
      * @return list<array{id: string, ssid: string, enabled: bool, band: ?string, security: ?string, passphrase_path: string, mode_path: ?string, ssid_path: string|null}>
@@ -467,15 +467,18 @@ final class CwmpValues
                 }
                 $base = 'InternetGatewayDevice.LANDevice.'.$dKey.'.WLANConfiguration.'.$wKey;
                 $ssidName = self::path($wlan, 'SSID');
+                $ssidOk = is_string($ssidName) && $ssidName !== '';
+                $passphrase = self::passphraseTr098($wlan, $base);
+                $enable = self::path($wlan, 'Enable');
                 $band = self::path($wlan, 'OperatingFrequencyBand')
-                    ?? self::bandaDesdeNombre(is_string($ssidName) ? $ssidName : null);
+                    ?? self::bandaDesdeNombre($ssidOk ? $ssidName : null);
                 $out[] = [
                     'id' => 'wlan-'.$dKey.'-'.$wKey,
-                    'ssid' => is_string($ssidName) && $ssidName !== '' ? $ssidName : ('WLAN '.$wKey),
-                    'enabled' => self::truthy(self::path($wlan, 'Enable')),
+                    'ssid' => $ssidOk ? $ssidName : ('WLAN '.$wKey),
+                    'enabled' => self::wlanActivo($enable, $ssidOk, str_ends_with($passphrase, 'X_TP_PreSharedKey')),
                     'band' => is_string($band) && $band !== '' ? $band : null,
                     'security' => self::scalarOrNull(self::path($wlan, 'BeaconType') ?? self::path($wlan, 'IEEE11iEncryptionMode')),
-                    'passphrase_path' => $base.'.KeyPassphrase',
+                    'passphrase_path' => $passphrase,
                     'mode_path' => null,
                     'ssid_path' => $base.'.SSID',
                 ];
@@ -483,6 +486,35 @@ final class CwmpValues
         }
 
         return $out;
+    }
+
+    /**
+     * TP-Link IGD no publica KeyPassphrase: la clave vive en X_TP_PreSharedKey.
+     *
+     * @param  array<string, mixed>  $wlan
+     */
+    private static function passphraseTr098(array $wlan, string $base): string
+    {
+        if (isset($wlan['KeyPassphrase']) && is_array($wlan['KeyPassphrase'])) {
+            return $base.'.KeyPassphrase';
+        }
+        if (isset($wlan['X_TP_PreSharedKey']) && is_array($wlan['X_TP_PreSharedKey'])) {
+            return $base.'.X_TP_PreSharedKey';
+        }
+
+        return $base.'.KeyPassphrase';
+    }
+
+    /**
+     * Enable sin valor (primer Inform de TP-Link) no apaga una red que ya tiene SSID.
+     */
+    private static function wlanActivo(mixed $enable, bool $ssidOk, bool $tpLink): bool
+    {
+        if ($enable === null || $enable === '') {
+            return $tpLink && $ssidOk;
+        }
+
+        return self::truthy($enable);
     }
 
     private static function bandaDesdeNombre(?string $ssid): ?string
