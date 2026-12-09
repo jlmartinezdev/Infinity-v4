@@ -21,6 +21,9 @@ class FinanzasParametros
 
     public const SIN_ASIGNAR = 'sin_asignar';
 
+    /** TPago retiene este porcentaje en cada transacción. */
+    public const PORCENTAJE_TPAGO = 4.0;
+
     /**
      * @return array<string, string>
      */
@@ -101,13 +104,53 @@ class FinanzasParametros
      */
     public static function cuentaDeRecibo(string $formaPago, ?string $referencia, ?string $observaciones): string
     {
-        $referencia = (string) $referencia;
-        $observaciones = (string) $observaciones;
-        if (str_starts_with($referencia, 'TPAGO-') || str_starts_with($observaciones, 'Pago TPago')) {
+        if (self::esReciboTpago($referencia, $observaciones)) {
             return self::cuentaDeForma('tpago');
         }
 
         return self::cuentaDeForma($formaPago);
+    }
+
+    public static function esReciboTpago(?string $referencia, ?string $observaciones): bool
+    {
+        return str_starts_with((string) $referencia, 'TPAGO-')
+            || str_starts_with((string) $observaciones, 'Pago TPago');
+    }
+
+    /**
+     * Comisión de un recibo. TPago siempre descuenta el 4%. El resto usa el porcentaje de Bancard, si hay.
+     */
+    public static function comisionDeRecibo(float $monto, ?string $referencia, ?string $observaciones, ?float $porcentajeBancard = null): float
+    {
+        if ($monto <= 0) {
+            return 0.0;
+        }
+        if (self::esReciboTpago($referencia, $observaciones)) {
+            return round($monto * self::PORCENTAJE_TPAGO / 100, 2);
+        }
+        if ($porcentajeBancard === null || $porcentajeBancard <= 0) {
+            return 0.0;
+        }
+
+        return round($monto * $porcentajeBancard / 100, 2);
+    }
+
+    /**
+     * @param  iterable<int, object{monto: float|int|string, referencia: ?string, observaciones: ?string}>  $cobros
+     */
+    public static function comisionDeCobros(iterable $cobros, ?float $porcentajeBancard = null): float
+    {
+        $total = 0.0;
+        foreach ($cobros as $cobro) {
+            $total += self::comisionDeRecibo(
+                (float) $cobro->monto,
+                $cobro->referencia ?? null,
+                $cobro->observaciones ?? null,
+                $porcentajeBancard
+            );
+        }
+
+        return round($total, 2);
     }
 
     public static function comisionBancard(): ?float

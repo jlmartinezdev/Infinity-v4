@@ -28,11 +28,13 @@
                 <label class="{{ $lbl }}" for="comision">Comisión</label>
                 <input name="comision" id="comision" class="{{ $cls }} font-mono" value="{{ old('comision') }}" placeholder="0">
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    TPago descuenta {{ rtrim(rtrim(number_format(\App\Support\FinanzasParametros::PORCENTAJE_TPAGO, 2, ',', '.'), '0'), ',') }}% en cada cobro.
                     @if($comisionSugerida)
-                        Se calcula sola ({{ rtrim(rtrim(number_format($comisionSugerida, 2, ',', '.'), '0'), ',') }}% del bruto). Si la escribís, queda la tuya.
+                        Bancard usa {{ rtrim(rtrim(number_format($comisionSugerida, 2, ',', '.'), '0'), ',') }}%.
                     @else
-                        Sin porcentaje configurado: escribí la comisión que descontó Bancard.
+                        Bancard no tiene porcentaje: escribí esa comisión si corresponde.
                     @endif
+                    Si la escribís, queda la tuya.
                 </p>
             </div>
         </div>
@@ -65,9 +67,9 @@
                 <tbody>
                 @forelse($pendientes as $movimiento)
                     <tr class="border-t border-gray-200 dark:border-gray-700">
-                        <td class="px-3 py-2"><input type="checkbox" name="cobro_ids[]" value="{{ $movimiento->referencia_id }}" data-importe="{{ $movimiento->importe }}" class="cobro-liq" @checked(in_array((int) $movimiento->referencia_id, $marcados, true))></td>
+                        <td class="px-3 py-2"><input type="checkbox" name="cobro_ids[]" value="{{ $movimiento->referencia_id }}" data-importe="{{ $movimiento->importe }}" data-comision="{{ $movimiento->comision_sugerida ?? 0 }}" class="cobro-liq" @checked(in_array((int) $movimiento->referencia_id, $marcados, true))></td>
                         <td class="px-3 py-2 whitespace-nowrap">{{ $movimiento->fecha_efectiva?->format('d/m/Y') }}</td>
-                        <td class="px-3 py-2">{{ $movimiento->concepto }}</td>
+                        <td class="px-3 py-2">{{ $movimiento->concepto }}@if($movimiento->es_tpago) <span class="text-xs text-gray-500 dark:text-gray-400">TPago</span>@endif</td>
                         <td class="px-3 py-2 text-right font-mono">{{ $fmt($movimiento->importe) }}</td>
                     </tr>
                 @empty
@@ -108,7 +110,6 @@
     const casillas = Array.from(document.querySelectorAll('.cobro-liq'));
     const todos = document.getElementById('marcar-todos');
     const comision = document.getElementById('comision');
-    const sugerida = @json($comisionSugerida);
     const pyg = (v) => Math.round(v).toLocaleString('es-PY');
     const numero = (texto) => Number(String(texto || '').replace(/\./g, '').replace(',', '.')) || 0;
     // La comisión se recalcula con cada selección hasta que la persona la escriba a mano.
@@ -116,10 +117,17 @@
 
     function actualizar() {
         let bruto = 0;
+        let comisionCalc = 0;
         let cantidad = 0;
-        casillas.forEach((c) => { if (c.checked) { bruto += Number(c.dataset.importe || 0); cantidad++; } });
-        if (!manual && sugerida) {
-            comision.value = bruto > 0 ? pyg(bruto * sugerida / 100) : '';
+        casillas.forEach((c) => {
+            if (c.checked) {
+                bruto += Number(c.dataset.importe || 0);
+                comisionCalc += Number(c.dataset.comision || 0);
+                cantidad++;
+            }
+        });
+        if (!manual) {
+            comision.value = comisionCalc > 0 ? pyg(comisionCalc) : '';
         }
         const montoComision = numero(comision.value);
         document.getElementById('cantidad').textContent = cantidad;

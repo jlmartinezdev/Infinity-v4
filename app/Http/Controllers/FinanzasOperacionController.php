@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cobro;
 use App\Models\FinCategoria;
 use App\Models\FinCierre;
 use App\Models\FinConciliacion;
@@ -463,6 +464,7 @@ class FinanzasOperacionController extends Controller
     {
         $bancard = FinCuenta::query()->where('codigo', FinanzasParametros::CUENTA_BANCARD)->first();
         $pendientes = collect();
+        $porcentajeBancard = FinanzasParametros::comisionBancard();
         if ($bancard) {
             $pendientes = FinMovimiento::query()
                 ->where('cuenta_id', $bancard->id)
@@ -475,11 +477,22 @@ class FinanzasOperacionController extends Controller
                 ->orderByDesc('fecha_efectiva')
                 ->limit(200)
                 ->get();
+            $cobros = Cobro::query()
+                ->whereIn('id', $pendientes->pluck('referencia_id'))
+                ->get(['id', 'monto', 'referencia', 'observaciones'])
+                ->keyBy('id');
+            foreach ($pendientes as $movimiento) {
+                $cobro = $cobros->get($movimiento->referencia_id);
+                $movimiento->setAttribute('es_tpago', $cobro && FinanzasParametros::esReciboTpago($cobro->referencia, $cobro->observaciones));
+                $movimiento->setAttribute('comision_sugerida', $cobro
+                    ? FinanzasParametros::comisionDeRecibo((float) $cobro->monto, $cobro->referencia, $cobro->observaciones, $porcentajeBancard)
+                    : 0.0);
+            }
         }
 
         return view('finanzas.liquidaciones', [
             'pendientes' => $pendientes,
-            'comisionSugerida' => FinanzasParametros::comisionBancard(),
+            'comisionSugerida' => $porcentajeBancard,
             'filas' => FinLiquidacion::query()->orderByDesc('id')->limit(20)->get(),
         ]);
     }
@@ -497,9 +510,15 @@ class FinanzasOperacionController extends Controller
         $comision = trim((string) ($datos['comision'] ?? ''));
 
         return $this->ejecutar(function () use ($libro, $datos, $comision) {
+            $comisionMonto = $comision === ''
+                ? FinanzasParametros::comisionDeCobros(
+                    Cobro::query()->whereIn('id', $datos['cobro_ids'])->get(['id', 'monto', 'referencia', 'observaciones']),
+                    FinanzasParametros::comisionBancard()
+                )
+                : $this->importe($comision);
             $libro->liquidar(
                 $datos['cobro_ids'],
-                $comision === '' ? 0 : $this->importe($comision),
+                $comisionMonto,
                 Carbon::parse($datos['fecha_liquidacion']),
                 $datos['referencia'],
                 $datos['observaciones'] ?? null,
