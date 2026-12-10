@@ -254,7 +254,7 @@ class VsolTelnetSession
                 continue;
             }
 
-            if (preg_match('/\r?\n[^\r\n]*(?:\(config[^)]*\)|gpon-olt|GPON-OLT|epon-olt)[^\r\n]*#\s*$/i', $output)) {
+            if (preg_match('/\r?\n[^\r\n]*(?:\(config[^)]*\)|\(profile[^)]*\)|gpon-olt|GPON-OLT|epon-olt)[^\r\n]*#\s*$/i', $output)) {
                 break;
             }
         }
