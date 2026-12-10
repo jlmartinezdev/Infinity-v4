@@ -50,6 +50,17 @@
                                class="mt-1 block w-full min-w-0 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 shadow-sm focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
                         @error('descuento')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                     </div>
+                    <div class="sm:col-span-2">
+                        <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Período</span>
+                        <div class="mt-1 flex flex-wrap items-center gap-2">
+                            <button type="button" data-periodo="actual" class="periodo-atajo inline-flex items-center rounded-full px-3 py-1.5 text-sm transition bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
+                                Este mes
+                            </button>
+                            <button type="button" data-periodo="anterior" class="periodo-atajo inline-flex items-center rounded-full px-3 py-1.5 text-sm transition bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
+                                Mes anterior
+                            </button>
+                        </div>
+                    </div>
                     <div class="min-w-0">
                         <label for="periodo_desde" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Período desde *</label>
                         <input type="date" name="periodo_desde" id="periodo_desde" value="{{ old('periodo_desde', $periodoDesde) }}" required
@@ -175,6 +186,60 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (periodoHastaInput) {
         periodoHastaInput.addEventListener('change', sincronizarDescripcionPeriodo);
+    }
+
+    const botonesPeriodo = document.querySelectorAll('.periodo-atajo');
+    const claseActivo = ['bg-purple-600', 'text-white', 'shadow-sm'];
+    const claseInactivo = ['bg-gray-100', 'text-gray-600', 'hover:bg-gray-200', 'dark:bg-gray-800', 'dark:text-gray-300', 'dark:hover:bg-gray-700'];
+
+    function fechaYmd(fecha) {
+        const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+        const dia = String(fecha.getDate()).padStart(2, '0');
+        return fecha.getFullYear() + '-' + mes + '-' + dia;
+    }
+
+    function rangoMes(desplazamiento) {
+        const hoy = new Date();
+        const inicio = new Date(hoy.getFullYear(), hoy.getMonth() + desplazamiento, 1);
+        const fin = new Date(hoy.getFullYear(), hoy.getMonth() + desplazamiento + 1, 0);
+        return { desde: fechaYmd(inicio), hasta: fechaYmd(fin) };
+    }
+
+    const periodos = {
+        actual: rangoMes(0),
+        anterior: rangoMes(-1),
+    };
+
+    function marcarPeriodo() {
+        botonesPeriodo.forEach(function (boton) {
+            const periodo = periodos[boton.dataset.periodo];
+            const coincide = periodo && periodoDesdeInput.value === periodo.desde && periodoHastaInput.value === periodo.hasta;
+            claseActivo.forEach(function (clase) { boton.classList.toggle(clase, coincide); });
+            claseInactivo.forEach(function (clase) { boton.classList.toggle(clase, !coincide); });
+        });
+    }
+
+    botonesPeriodo.forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            const periodo = periodos[boton.dataset.periodo];
+            if (!periodo || !periodoDesdeInput || !periodoHastaInput) {
+                return;
+            }
+            periodoDesdeInput.value = periodo.desde;
+            periodoHastaInput.value = periodo.hasta;
+            sincronizarDescripcionPeriodo();
+            marcarPeriodo();
+        });
+    });
+
+    if (periodoDesdeInput) {
+        periodoDesdeInput.addEventListener('change', marcarPeriodo);
+    }
+    if (periodoHastaInput) {
+        periodoHastaInput.addEventListener('change', marcarPeriodo);
+    }
+    if (botonesPeriodo.length && periodoDesdeInput && periodoHastaInput) {
+        marcarPeriodo();
     }
 
     addBtn.addEventListener('click', function() {

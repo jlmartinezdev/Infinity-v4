@@ -37,6 +37,6 @@ class CotizacionDolarController extends Controller
 
         return redirect()
             ->route('cotizacion-dolar.index')
-            ->with('success', 'Cotización registrada. Las próximas compras y ventas usarán este valor como referencia.');
+            ->with('success', 'Cotización registrada. Las próximas compras, ventas y facturas de servicios en dólares usan este valor.');
     }
 }

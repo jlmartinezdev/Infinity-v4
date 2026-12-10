@@ -374,7 +374,7 @@ class WaAgentAnalyticsService
         if ($plan) {
             $planNombre = (string) ($plan->nombre ?? '');
             if ($montoPlan === null) {
-                $montoPlan = (float) ($plan->precio ?? 0);
+                $montoPlan = $plan->precioEnGuaraniesONull();
             }
         }
         $margenMeses = (float) config('whatsapp.agent.kpi.margen_meses_plan', 1);
@@ -484,6 +484,6 @@ class WaAgentAnalyticsService
         }
         $plan = Plan::query()->find($planId);
 
-        return $plan ? (float) ($plan->precio ?? $plan->monto ?? 0) : null;
+        return $plan?->precioEnGuaraniesONull();
     }
 }

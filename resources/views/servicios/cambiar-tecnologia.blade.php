@@ -26,7 +26,7 @@
             Tecnología: <strong>{{ $kindActualLabel }}</strong>
             ({{ $tecnologiaActualNombre }}) —
             Plan: {{ $servicio->plan?->nombre ?? '—' }}
-            ({{ number_format((float) ($servicio->plan->precio ?? 0), 0, ',', '.') }} Gs.) —
+            ({{ number_format($servicio->precioVisibleGuaranies(), 0, ',', '.') }} Gs.) —
             Nodo: {{ $nodoActualNombre }} —
             Pool: {{ $servicio->pool?->ip_range ?? $servicio->pool?->descripcion ?? '—' }} —
             IP: {{ $servicio->ip ?? '—' }}
@@ -211,7 +211,9 @@
 
     function equivalentePlan(planes, precio) {
         if (!planes.length) return null;
-        return planes.slice().sort(function (a, b) {
+        var comparables = planes.filter(function (p) { return p.precio != null && p.precio !== ''; });
+        if (!comparables.length) return null;
+        return comparables.slice().sort(function (a, b) {
             var da = Math.abs((a.precio || 0) - precio);
             var db = Math.abs((b.precio || 0) - precio);
             if (da !== db) return da - db;
@@ -267,7 +269,7 @@
             return {
                 value: p.plan_id,
                 precio: p.precio,
-                label: (p.nombre || 'Plan') + ' — ' + (p.velocidad || '') + ' — ' + formatGs(p.precio) + ' Gs.' + extra
+                label: (p.nombre || 'Plan') + ' — ' + (p.velocidad || '') + ' — ' + (p.etiqueta || (formatGs(p.precio) + ' Gs.')) + extra
             };
         }), planes.length ? 'Seleccione un plan' : 'No hay planes para esta tecnología', selected);
         if (eq && !preferId) planSel.value = String(eq.plan_id);

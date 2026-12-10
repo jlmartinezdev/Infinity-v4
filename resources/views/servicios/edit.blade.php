@@ -31,7 +31,7 @@
             action="{{ route('servicios.update', $servicio->servicio_id) }}"
             method="POST"
             data-initial-plan-id="{{ (int) $servicio->plan_id }}"
-            data-initial-plan-precio="{{ (float) ($servicio->plan->precio ?? 0) }}"
+            data-initial-plan-precio="{{ $servicio->precioVisibleGuaranies() }}"
             data-modo-cambio="{{ $modoCambioPlan ?? 'prorratear' }}">
             <input type="hidden" name="generar_factura_prorrateo_cambio_plan" id="generar_factura_prorrateo_cambio_plan" value="1">
             @include('servicios._form', [

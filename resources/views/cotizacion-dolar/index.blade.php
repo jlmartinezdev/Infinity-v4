@@ -19,7 +19,7 @@
                 </p>
             @else
                 <p class="text-lg font-medium text-amber-600 dark:text-amber-400">Todavía no hay cotización cargada</p>
-                <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Registrá el valor actual para usarlo como referencia en compras y ventas.</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Registrá el valor actual para compras, ventas y servicios facturados en dólares.</p>
             @endif
         </div>
 

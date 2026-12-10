@@ -49,7 +49,8 @@ class Plan extends Model
         'perfil_pppoe_id',
         'nombre',
         'velocidad',
-        'precio', // Mensual con IVA incluido (PYG)
+        'precio', // Mensual con IVA incluido, en la moneda del plan
+        'moneda',
         'descripcion',
         'estado',
         'prioridad',
@@ -196,11 +197,74 @@ class Plan extends Model
             return null;
         }
 
+        $comparable = fn (self $plan) => $plan->precioEnGuaraniesONull() ?? (float) $plan->precio;
+
         return $planes->sortBy(fn (self $plan) => [
-            abs((float) $plan->precio - $precioOrigen),
-            (float) $plan->precio,
+            abs($comparable($plan) - $precioOrigen),
+            $comparable($plan),
             (int) ($plan->plan_id ?? 0),
         ])->first();
+    }
+
+    public function enDolares(): bool
+    {
+        return strtoupper((string) ($this->moneda ?: 'PYG')) === 'USD';
+    }
+
+    public function precioTexto(): string
+    {
+        if ($this->enDolares()) {
+            return 'USD '.number_format((float) $this->precio, 2, ',', '.');
+        }
+
+        return number_format((float) $this->precio, 0, ',', '.').' Gs';
+    }
+
+    /**
+     * Precio mensual del plan expresado en guaraníes.
+     *
+     * @return array{guaranies: float, usd: ?float, tipo_cambio: ?float}
+     */
+    public function precioFacturable(?float $tipoCambio = null): array
+    {
+        if (! $this->enDolares()) {
+            return [
+                'guaranies' => (float) $this->precio,
+                'usd' => null,
+                'tipo_cambio' => null,
+            ];
+        }
+
+        return self::convertirDolares((float) $this->precio, $tipoCambio);
+    }
+
+    public function precioEnGuaraniesONull(): ?float
+    {
+        try {
+            return $this->precioFacturable()['guaranies'];
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array{guaranies: float, usd: float, tipo_cambio: float}
+     */
+    public static function convertirDolares(float $usd, ?float $tipoCambio = null): array
+    {
+        $cambio = $tipoCambio ?? (float) (CotizacionDolar::actual()?->valor ?? 0);
+        if ($cambio <= 0) {
+            throw new \InvalidArgumentException('Hay un precio en dólares y no hay un tipo de cambio configurado.');
+        }
+
+        $usd = round($usd, 2);
+        $cambio = round($cambio, 2);
+
+        return [
+            'guaranies' => round($usd * $cambio, 0),
+            'usd' => $usd,
+            'tipo_cambio' => $cambio,
+        ];
     }
 
     /** Abreviatura del plan para listados (ej. «Fibra 50» → «F5» o «50MB» → «50MB»). */

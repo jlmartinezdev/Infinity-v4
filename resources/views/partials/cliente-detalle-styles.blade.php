@@ -1252,6 +1252,40 @@
         border-color: rgb(127 29 29 / 0.7);
         background: rgb(127 29 29 / 0.25);
     }
+    .cliente-detalle-page .cd-factura-menu {
+        position: relative;
+    }
+    .cliente-detalle-page .cd-factura-menu > summary {
+        list-style: none;
+        cursor: pointer;
+    }
+    .cliente-detalle-page .cd-factura-menu > summary::-webkit-details-marker {
+        display: none;
+    }
+    .cliente-detalle-page .cd-factura-menu__list {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 0.25rem);
+        z-index: 30;
+        min-width: 14rem;
+        padding: 0.25rem;
+        border-radius: 0.5rem;
+        border: 1px solid var(--cd-card-border);
+        background: var(--cd-card);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    }
+    .cliente-detalle-page .cd-factura-menu__list a {
+        display: block;
+        padding: 0.45rem 0.6rem;
+        border-radius: 0.375rem;
+        font-size: 0.8125rem;
+        color: var(--cd-text);
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .cliente-detalle-page .cd-factura-menu__list a:hover {
+        background: var(--cd-row-hover);
+    }
 
     /* Valores de datos */
     .cliente-detalle-page .cd-value {

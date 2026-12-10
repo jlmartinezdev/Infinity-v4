@@ -143,10 +143,10 @@
                     <option value="">Seleccione un plan</option>
                     @foreach($planes as $pl)
                         <option value="{{ $pl->plan_id }}"
-                            data-precio="{{ (float) ($pl->precio ?? 0) }}"
+                            data-precio="{{ $pl->precioEnGuaraniesONull() ?? (float) ($pl->precio ?? 0) }}"
                             data-tecnologia-id="{{ $pl->tecnologia_id }}"
                             {{ old('plan_id', $servicio?->plan_id) == $pl->plan_id ? 'selected' : '' }}>
-                            {{ $pl->nombre }} — {{ $pl->velocidad }}
+                            {{ $pl->nombre }} — {{ $pl->velocidad }} — {{ $pl->precioTexto() }}
                         </option>
                     @endforeach
                 </select>

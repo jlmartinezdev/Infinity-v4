@@ -147,7 +147,7 @@ class CobroController extends Controller
                     ] : null,
                     'plan' => $s->plan ? [
                         'nombre' => $s->plan->nombre,
-                        'precio' => $s->plan->precio,
+                        'precio' => $s->precioVisibleGuaranies(),
                     ] : null,
                     'alias' => $s->aliasNormalizado(),
                     'facturas_pendientes' => [
@@ -263,7 +263,11 @@ class CobroController extends Controller
             ->get();
 
         foreach ($servicios as $servicio) {
-            $plan += (float) ($servicio->plan->precio ?? 0);
+            try {
+                $plan += $servicio->precioMensualFacturable()['guaranies'];
+            } catch (\InvalidArgumentException) {
+                $plan += (float) ($servicio->plan->precio ?? 0);
+            }
             $precioApp = (float) ($servicio->precio_app ?? 0);
             if ((bool) ($servicio->app_tv ?? false) && $precioApp > 0) {
                 $tv += $precioApp;

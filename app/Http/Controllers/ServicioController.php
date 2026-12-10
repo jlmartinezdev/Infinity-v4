@@ -444,6 +444,8 @@ class ServicioController extends Controller
                 if ($extraCambioPlan !== '') {
                     $mensaje .= ' '.$extraCambioPlan;
                 }
+            } catch (\InvalidArgumentException $e) {
+                $mensaje .= ' '.$e->getMessage();
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Cambio de plan: factura/ticket: '.$e->getMessage(), [
                     'servicio_id' => $servicio->servicio_id,
@@ -680,7 +682,11 @@ class ServicioController extends Controller
             }
         }
 
-        $precioPlan = (float) ($servicio->plan?->precio ?? 0);
+        try {
+            $precioPlan = $servicio->precioMensualFacturable()['guaranies'];
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
         $monto = FacturacionService::calcularMontoProrrateoCancelacionMes(
             $fechaCancel,
             $precioPlan,
@@ -2025,7 +2031,8 @@ class ServicioController extends Controller
             'tecnologia_id' => (int) $p->tecnologia_id,
             'nombre' => $p->nombre,
             'velocidad' => $p->velocidad,
-            'precio' => (float) $p->precio,
+            'precio' => $p->precioEnGuaraniesONull(),
+            'etiqueta' => $p->precioTexto(),
         ])->values()->all();
 
         $poolsPayload = $catalogos['pools']->map(function (RouterIpPool $p) {
@@ -2056,7 +2063,7 @@ class ServicioController extends Controller
         $config = [
             'tecnologiaActualId' => $tecnologiaActualId,
             'kindActual' => $kindActual,
-            'precioActual' => (float) ($servicio->plan->precio ?? 0),
+            'precioActual' => $servicio->precioVisibleGuaranies(),
             'modoCambioPlan' => $this->modoCambioPlanDe($servicio),
             'planActualId' => (int) $servicio->plan_id,
             'nodoActualId' => $nodoActual?->nodo_id ? (int) $nodoActual->nodo_id : null,

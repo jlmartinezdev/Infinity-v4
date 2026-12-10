@@ -33,7 +33,7 @@
                     @foreach($servicios as $s)
                         @php
                             $prorrateo = $prorrateosPorServicio[$s->servicio_id] ?? null;
-                            $precioPlan = $s->plan ? (float) $s->plan->precio : 0;
+                            $precioPlan = $s->precioVisibleGuaranies();
                             $monto = $prorrateo ? $prorrateo['precio_prorrateado'] : $precioPlan;
                         @endphp
                         <tr>

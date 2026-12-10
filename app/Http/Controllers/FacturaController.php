@@ -303,11 +303,15 @@ class FacturaController extends Controller
 
         $sifenConfig = SifenConfiguracion::activa();
         $prefill = $this->construirPrefillSifen($sifenConfig);
-        $detallesIniciales = $this->construirDetallesDesdeServiciosCliente(
-            $cliente,
-            $periodo['desde'],
-            $periodo['hasta'],
-        );
+        try {
+            $detallesIniciales = $this->construirDetallesDesdeServiciosCliente(
+                $cliente,
+                $periodo['desde'],
+                $periodo['hasta'],
+            );
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('facturas.create')->with('error', $e->getMessage());
+        }
 
         return view('facturas.create', compact(
             'clientes',
@@ -450,7 +454,8 @@ class FacturaController extends Controller
 
         foreach ($servicios as $servicio) {
             $plan = $servicio->plan;
-            $precioPlan = (float) ($plan?->precio ?? 0);
+            $base = $servicio->precioMensualFacturable();
+            $precioPlan = (float) $base['guaranies'];
             if ($precioPlan <= 0) {
                 continue;
             }
@@ -464,7 +469,7 @@ class FacturaController extends Controller
 
             $nombrePlan = $plan?->nombre ?? 'Servicio de internet';
             $detalles[] = [
-                'descripcion' => sprintf('%s - %s Gs. - Período %s', $nombrePlan, number_format($precio, 0, ',', '.'), $periodoStr),
+                'descripcion' => sprintf('%s - %s - Período %s', $nombrePlan, \App\Services\FacturacionService::textoPrecioFactura($servicio, $precio), $periodoStr),
                 'cantidad' => 1,
                 'precio_unitario' => $precio,
                 'impuesto_id' => $impuestoIva?->id,
@@ -842,12 +847,18 @@ class FacturaController extends Controller
                 continue;
             }
 
-            $detalles = $this->construirDetallesDesdeServiciosCliente(
-                $cliente,
-                $periodo['desde'],
-                $periodo['hasta'],
-                $montoFijo,
-            );
+            try {
+                $detalles = $this->construirDetallesDesdeServiciosCliente(
+                    $cliente,
+                    $periodo['desde'],
+                    $periodo['hasta'],
+                    $montoFijo,
+                );
+            } catch (\InvalidArgumentException $e) {
+                $errores[] = $etiqueta.': '.$e->getMessage();
+
+                continue;
+            }
             if ($detalles === []) {
                 $errores[] = $etiqueta.': sin servicios activos con precio.';
 
@@ -1944,7 +1955,11 @@ class FacturaController extends Controller
 
         $prorrateosPorServicio = [];
         foreach ($servicios as $s) {
-            $precioPlan = $s->plan ? (float) $s->plan->precio : 0;
+            try {
+                $precioPlan = $s->precioMensualFacturable()['guaranies'];
+            } catch (\InvalidArgumentException $e) {
+                return redirect()->route('servicios.index')->with('error', $e->getMessage());
+            }
             $prorrateosPorServicio[$s->servicio_id] = \App\Services\FacturacionService::obtenerDetalleProrrateo($s, $periodoDesdeCarbon, $periodoHastaCarbon, $precioPlan);
         }
 
@@ -2029,7 +2044,11 @@ class FacturaController extends Controller
             $fechaPagoCarbon = Carbon::createFromDate(now()->year, now()->month, 1)->addMonth()->addDays(min($diaCobro, 28) - 1);
         }
         $fechaPago = $fechaPagoCarbon->toDateString();
-        $precioPlan = $servicio->plan ? (float) $servicio->plan->precio : 0;
+        try {
+            $precioPlan = $servicio->precioMensualFacturable()['guaranies'];
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
         $periodoDesdeCarbon = Carbon::parse($periodoDesde);
         $periodoHastaCarbon = Carbon::parse($periodoHasta);
         $precio = \App\Services\FacturacionService::calcularPrecioProrrateado($servicio, $periodoDesdeCarbon, $periodoHastaCarbon, $precioPlan);
@@ -2038,7 +2057,7 @@ class FacturaController extends Controller
         $periodoDesdeFacturado = \App\Services\FacturacionService::periodoDesdeFacturado($servicio, $periodoDesdeCarbon, $periodoHastaCarbon);
         $periodoDesde = $periodoDesdeFacturado->toDateString();
         $descripcion = $servicio->plan
-            ? sprintf('%s - %s Gs. - Período %s a %s', $servicio->plan->nombre, number_format($precio, 0, ',', '.'), $periodoDesdeFacturado->format('d/m/Y'), $periodoHastaCarbon->format('d/m/Y'))
+            ? sprintf('%s - %s - Período %s a %s', $servicio->plan->nombre, \App\Services\FacturacionService::textoPrecioFactura($servicio, $precio), $periodoDesdeFacturado->format('d/m/Y'), $periodoHastaCarbon->format('d/m/Y'))
             : 'Servicio';
 
         return view('facturas.crear-interna-servicio', compact(
@@ -2248,7 +2267,11 @@ class FacturaController extends Controller
         $impuestos = Impuesto::activos();
         $impuestoExento = Impuesto::where('codigo', 'EXENTO')->first() ?? Impuesto::first();
         $fechaEmision = now()->toDateString();
-        $precioPlan = $servicio->plan ? (float) $servicio->plan->precio : 0;
+        try {
+            $precioPlan = $servicio->precioMensualFacturable()['guaranies'];
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('servicios.index')->with('error', $e->getMessage());
+        }
         $descripcion = $servicio->plan
             ? sprintf('Servicio especial — %s', $servicio->plan->nombre)
             : sprintf('Servicio especial #%d', $servicio->servicio_id);

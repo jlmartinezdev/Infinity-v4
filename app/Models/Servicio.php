@@ -114,6 +114,38 @@ class Servicio extends Model
         ];
     }
 
+    public function facturaEnDolares(): bool
+    {
+        return (bool) $this->plan?->enDolares();
+    }
+
+    /**
+     * Precio mensual a facturar, en guaraníes, según la moneda del plan.
+     *
+     * @return array{guaranies: float, usd: ?float, tipo_cambio: ?float}
+     */
+    public function precioMensualFacturable(?float $tipoCambio = null): array
+    {
+        if ($this->plan) {
+            return $this->plan->precioFacturable($tipoCambio);
+        }
+
+        return [
+            'guaranies' => 0.0,
+            'usd' => null,
+            'tipo_cambio' => null,
+        ];
+    }
+
+    public function precioVisibleGuaranies(): float
+    {
+        try {
+            return $this->precioMensualFacturable()['guaranies'];
+        } catch (\InvalidArgumentException) {
+            return $this->plan?->enDolares() ? 0.0 : (float) ($this->plan?->precio ?? 0);
+        }
+    }
+
     public function aliasNormalizado(): ?string
     {
         $alias = trim((string) ($this->alias ?? ''));

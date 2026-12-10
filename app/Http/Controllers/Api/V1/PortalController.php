@@ -94,7 +94,9 @@ class PortalController extends ApiController
                 'estado_label' => Servicio::estadosDisponibles()[$s->estado] ?? $s->estado,
                 'plan' => $s->plan?->nombre,
                 'velocidad' => $s->plan?->velocidad,
-                'precio' => $s->plan?->precio,
+                'precio' => $s->precioVisibleGuaranies(),
+                'moneda_facturacion' => $s->facturaEnDolares() ? 'USD' : 'PYG',
+                'precio_usd' => $s->plan && $s->plan->enDolares() ? (float) $s->plan->precio : null,
                 'ip' => $s->ip,
             ]),
             'modulos' => [

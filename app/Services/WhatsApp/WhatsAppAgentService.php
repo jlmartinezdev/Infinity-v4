@@ -1010,14 +1010,18 @@ class WhatsAppAgentService
             $grupo = 'antena';
         }
 
-        $precio = (int) round((float) $plan->precio);
+        $guaranies = $plan->precioEnGuaraniesONull();
+        $precio = $guaranies !== null ? (int) round($guaranies) : 0;
 
         return [
             'plan_id' => (int) $plan->plan_id,
             'nombre' => $nombre,
             'velocidad' => (string) ($plan->velocidad ?? ''),
             'precio' => $precio,
-            'precio_texto' => 'Gs. '.number_format($precio, 0, ',', '.'),
+            'moneda' => $plan->enDolares() ? 'USD' : 'PYG',
+            'precio_texto' => $plan->enDolares()
+                ? $plan->precioTexto().($guaranies !== null ? ' (Gs. '.number_format($precio, 0, ',', '.').')' : '')
+                : 'Gs. '.number_format($precio, 0, ',', '.'),
             'tecnologia' => $tech !== '' ? $tech : null,
             'grupo' => $grupo,
             'prioridad' => isset($plan->prioridad) ? (int) $plan->prioridad : null,

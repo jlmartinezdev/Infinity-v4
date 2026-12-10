@@ -54,12 +54,14 @@ class PlanController extends Controller
             'perfil_pppoe_id' => ['nullable', 'integer', 'exists:perfiles_pppoe,perfil_pppoe_id'],
             'nombre' => ['required', 'string', 'max:100'],
             'velocidad' => ['required', 'string', 'max:50'],
-            'precio' => ['required', 'numeric', 'min:0'],
+            'moneda' => ['required', 'string', 'in:PYG,USD'],
+            'precio' => ['required', 'numeric', 'min:0', 'max:999999999'],
             'descripcion' => ['nullable', 'string'],
             'estado' => ['required', 'string', 'in:activo,inactivo'],
             'prioridad' => ['nullable', 'integer', 'in:1,2,3'],
         ]);
 
+        $validated = $this->normalizarPrecio($validated);
         $validated['prioridad'] = $validated['prioridad'] ?? 2;
         Plan::create($validated);
 
@@ -90,16 +92,37 @@ class PlanController extends Controller
             'perfil_pppoe_id' => ['nullable', 'integer', 'exists:perfiles_pppoe,perfil_pppoe_id'],
             'nombre' => ['required', 'string', 'max:100'],
             'velocidad' => ['required', 'string', 'max:50'],
-            'precio' => ['required', 'numeric', 'min:0'],
+            'moneda' => ['required', 'string', 'in:PYG,USD'],
+            'precio' => ['required', 'numeric', 'min:0', 'max:999999999'],
             'descripcion' => ['nullable', 'string'],
             'estado' => ['required', 'string', 'in:activo,inactivo'],
             'prioridad' => ['nullable', 'integer', 'in:1,2,3'],
         ]);
 
+        $validated = $this->normalizarPrecio($validated);
         $validated['prioridad'] = $validated['prioridad'] ?? 2;
         $plan->update($validated);
 
         return redirect()->route('planes.index')->with('success', 'Plan actualizado correctamente.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function normalizarPrecio(array $validated): array
+    {
+        $moneda = strtoupper((string) ($validated['moneda'] ?? 'PYG'));
+        $validated['moneda'] = $moneda === 'USD' ? 'USD' : 'PYG';
+        $precio = (float) $validated['precio'];
+        if ($validated['moneda'] === 'USD' && $precio < 0.01) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'precio' => 'El precio en dólares tiene que ser mayor a 0.',
+            ]);
+        }
+        $validated['precio'] = $validated['moneda'] === 'USD' ? round($precio, 2) : round($precio, 0);
+
+        return $validated;
     }
 
     /**

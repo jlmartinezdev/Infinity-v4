@@ -70,7 +70,7 @@
                             <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{{ $plan->plan_id }}</td>
                             <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100 font-medium">{{ $plan->nombre }}</td>
                             <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{{ $plan->velocidad }}</td>
-                            <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{{ number_format($plan->precio, 0, ',', '.') }} PYG</td>
+                            <td class="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{{ $plan->precioTexto() }}</td>
                             <td class="px-4 py-3 text-sm">
                                 @php
                                     $prioridadLabel = match((int) ($plan->prioridad ?? 2)) {

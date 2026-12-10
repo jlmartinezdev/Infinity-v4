@@ -49,7 +49,7 @@ class OfertaCierreService
             ->filter(function (PlanUpsell $item) use ($precio) {
                 return $item->plan
                     && ($item->plan->estado ?? '') === 'activo'
-                    && (float) $item->plan->precio > $precio;
+                    && (float) ($item->plan->precioEnGuaraniesONull() ?? 0) > $precio;
             })
             ->values();
 

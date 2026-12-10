@@ -130,7 +130,9 @@ class ClienteController extends ApiController
             'plan' => $s->plan ? [
                 'plan_id' => $s->plan->plan_id,
                 'nombre' => $s->plan->nombre,
-                'precio' => $s->plan->precio,
+                'precio' => $s->precioVisibleGuaranies(),
+                'moneda_facturacion' => $s->facturaEnDolares() ? 'USD' : 'PYG',
+                'precio_usd' => $s->plan->enDolares() ? (float) $s->plan->precio : null,
                 'velocidad' => $s->plan->velocidad ?? null,
             ] : null,
         ];

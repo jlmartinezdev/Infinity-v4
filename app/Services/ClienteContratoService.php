@@ -102,7 +102,7 @@ class ClienteContratoService
     private function mapServicio(Servicio $s): array
     {
         $plan = $s->plan;
-        $precio = $plan?->precio;
+        $precio = $plan?->precioTexto() ?? '—';
         $estados = Servicio::estadosDisponibles();
         $estadoCodigo = (string) ($s->estado ?? '');
 
@@ -111,7 +111,7 @@ class ClienteContratoService
             'etiqueta' => $s->etiqueta(),
             'plan' => trim((string) ($plan?->nombre ?? '')) ?: '—',
             'velocidad' => trim((string) ($plan?->velocidad ?? '')) ?: '—',
-            'precio' => $precio !== null ? self::formatearGs($precio) : '—',
+            'precio' => $precio,
             'ip' => trim((string) ($s->ip ?? '')) ?: '—',
             'fecha_instalacion' => $s->fecha_instalacion?->format('d/m/Y') ?: '—',
             'estado' => $estados[$estadoCodigo] ?? $estadoCodigo ?: '—',

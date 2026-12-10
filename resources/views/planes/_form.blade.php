@@ -68,19 +68,34 @@
         </div>
     </div>
 
+    @php
+        $monedaPlan = old('moneda', $plan?->moneda ?? 'PYG');
+        $precioInput = old('precio');
+        if ($precioInput === null && $plan) {
+            $precioInput = \App\Models\Producto::valorInput($plan->precio);
+        }
+    @endphp
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
-            <label for="precio" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Precio (IVA incluido) *</label>
-            <div class="relative">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <span class="text-gray-500 dark:text-gray-400 text-sm">$</span>
-                </div>
-           
-
-                <input type="number" name="precio" id="precio" value="{{ old('precio', $plan?->precio) }}"
-                    step="0.01" min="0"
-                    class="w-full pl-10 pr-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 focus:outline-none transition-colors"
-                    required placeholder="0.00">
+            <label for="moneda" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Moneda *</label>
+            <select name="moneda" id="moneda"
+                class="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 focus:outline-none transition-colors">
+                <option value="PYG" {{ $monedaPlan !== 'USD' ? 'selected' : '' }}>Guaraníes</option>
+                <option value="USD" {{ $monedaPlan === 'USD' ? 'selected' : '' }}>Dólares</option>
+            </select>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">En dólares, la factura convierte el precio con la cotización vigente.</p>
+            @error('moneda')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
+        <div>
+            <label for="precio" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Precio mensual (IVA incluido) *</label>
+            <div class="flex overflow-hidden rounded-lg border border-gray-300 dark:border-gray-600 shadow-sm focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20">
+                <span id="precio-moneda" class="inline-flex items-center px-3 text-sm text-gray-500 dark:text-gray-300 bg-gray-50 dark:bg-gray-600 border-r border-gray-300 dark:border-gray-600">{{ $monedaPlan === 'USD' ? 'USD' : 'Gs' }}</span>
+                <input type="number" name="precio" id="precio" value="{{ $precioInput }}"
+                    step="{{ $monedaPlan === 'USD' ? '0.01' : '1' }}" min="0"
+                    class="w-full px-4 py-2.5 border-0 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-0 focus:outline-none"
+                    required placeholder="{{ $monedaPlan === 'USD' ? '15.00' : '150000' }}">
             </div>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Monto mensual final al cliente, con IVA 10% incluido.</p>
             @error('precio')
@@ -137,3 +152,23 @@
         </a>
     </div>
 </div>
+<script>
+(function () {
+    var moneda = document.getElementById('moneda');
+    var etiqueta = document.getElementById('precio-moneda');
+    var precio = document.getElementById('precio');
+    if (!moneda || !etiqueta) return;
+    function sync() {
+        var usd = moneda.value === 'USD';
+        etiqueta.textContent = usd ? 'USD' : 'Gs';
+        if (!precio) return;
+        precio.placeholder = usd ? '15.00' : '150000';
+        precio.step = usd ? '0.01' : '1';
+        if (!usd && precio.value !== '') {
+            var n = Number(precio.value);
+            if (!Number.isNaN(n)) precio.value = String(Math.round(n));
+        }
+    }
+    moneda.addEventListener('change', sync);
+})();
+</script>

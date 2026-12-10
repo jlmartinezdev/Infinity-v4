@@ -101,7 +101,7 @@ class CuentaWhatsappService
             'dias_mora' => $saldos['dias_mora'],
             'plan_id' => $plan?->plan_id ? (int) $plan->plan_id : null,
             'plan_nombre' => $plan?->nombre,
-            'plan_precio' => $plan ? (float) $plan->precio : null,
+            'plan_precio' => $servicio ? $servicio->precioVisibleGuaranies() : ($plan ? (float) $plan->precio : null),
             'servicio_id' => $servicio?->servicio_id ? (int) $servicio->servicio_id : null,
             'router_id' => $servicio?->pool?->router?->router_id ? (int) $servicio->pool->router->router_id : null,
             'ticket_abierto' => Ticket::query()

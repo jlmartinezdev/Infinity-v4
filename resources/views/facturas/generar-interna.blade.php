@@ -26,6 +26,18 @@
                     @error('cliente_id')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                 </div>
 
+                <div>
+                    <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Período</span>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <button type="button" data-periodo="actual" class="periodo-atajo inline-flex items-center rounded-full px-3 py-1.5 text-sm transition bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
+                            Mes actual completo
+                        </button>
+                        <button type="button" data-periodo="anterior" class="periodo-atajo inline-flex items-center rounded-full px-3 py-1.5 text-sm transition bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
+                            Mes anterior
+                        </button>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="periodo_desde" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Período desde *</label>
@@ -52,3 +64,62 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const desde = document.getElementById('periodo_desde');
+    const hasta = document.getElementById('periodo_hasta');
+    const botones = document.querySelectorAll('.periodo-atajo');
+    if (!desde || !hasta || !botones.length) {
+        return;
+    }
+
+    const activo = ['bg-purple-600', 'text-white', 'shadow-sm'];
+    const inactivo = ['bg-gray-100', 'text-gray-600', 'hover:bg-gray-200', 'dark:bg-gray-800', 'dark:text-gray-300', 'dark:hover:bg-gray-700'];
+
+    function ymd(fecha) {
+        const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+        const dia = String(fecha.getDate()).padStart(2, '0');
+        return fecha.getFullYear() + '-' + mes + '-' + dia;
+    }
+
+    function rango(desplazamiento) {
+        const hoy = new Date();
+        const inicio = new Date(hoy.getFullYear(), hoy.getMonth() + desplazamiento, 1);
+        const fin = new Date(hoy.getFullYear(), hoy.getMonth() + desplazamiento + 1, 0);
+        return { desde: ymd(inicio), hasta: ymd(fin) };
+    }
+
+    const periodos = {
+        actual: rango(0),
+        anterior: rango(-1),
+    };
+
+    function marcar() {
+        botones.forEach(function (boton) {
+            const periodo = periodos[boton.dataset.periodo];
+            const coincide = periodo && desde.value === periodo.desde && hasta.value === periodo.hasta;
+            activo.forEach(function (clase) { boton.classList.toggle(clase, coincide); });
+            inactivo.forEach(function (clase) { boton.classList.toggle(clase, !coincide); });
+        });
+    }
+
+    botones.forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            const periodo = periodos[boton.dataset.periodo];
+            if (!periodo) {
+                return;
+            }
+            desde.value = periodo.desde;
+            hasta.value = periodo.hasta;
+            marcar();
+        });
+    });
+
+    desde.addEventListener('change', marcar);
+    hasta.addEventListener('change', marcar);
+    marcar();
+});
+</script>
+@endpush

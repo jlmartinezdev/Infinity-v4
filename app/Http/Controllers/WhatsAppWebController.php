@@ -267,7 +267,9 @@ class WhatsAppWebController extends Controller
                 'planes' => $planes->map(fn (Plan $p) => [
                     'plan_id' => $p->plan_id,
                     'nombre' => $p->nombre,
-                    'precio' => $p->precio ?? null,
+                    'precio' => $p->enDolares() ? $p->precioEnGuaraniesONull() : (float) $p->precio,
+                    'precio_texto' => $p->precioTexto(),
+                    'moneda' => $p->enDolares() ? 'USD' : 'PYG',
                     'tecnologia_id' => $p->tecnologia_id ?? null,
                 ])->values()->all(),
                 'estadoId' => (int) ($estadoPedido->estado_id ?? 1),

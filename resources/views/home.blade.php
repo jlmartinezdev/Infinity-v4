@@ -33,21 +33,16 @@
             <button type="button" data-kpi-ocultar class="absolute top-2 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 hover:text-gray-800 hover:bg-gray-100 dark:text-gray-500 dark:hover:text-gray-100 dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" title="Ocultar" aria-label="Ocultar clientes">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
             </button>
-            <a href="{{ route('clientes.index') }}" class="block p-4 sm:p-5">
-                <p class="pr-6 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Clientes</p>
-                <p class="mt-2 text-2xl sm:text-3xl font-bold tabular-nums text-gray-900 dark:text-white">{{ number_format($stats['clientes']) }}</p>
-                <p class="mt-3 text-[11px] text-gray-500 dark:text-gray-400">Activos</p>
-            </a>
-        </div>
-
-        <div data-kpi="servicios" class="group relative overflow-hidden rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#12161f] shadow-sm hover:border-emerald-400/60 dark:hover:border-emerald-500/40 transition-all">
-            <button type="button" data-kpi-ocultar class="absolute top-2 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 hover:text-gray-800 hover:bg-gray-100 dark:text-gray-500 dark:hover:text-gray-100 dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" title="Ocultar" aria-label="Ocultar servicios activos">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
-            </button>
-            <a href="{{ route('servicios.index') }}" class="block p-4 sm:p-5">
-                <p class="pr-6 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Servicios activos</p>
-                <p class="mt-2 text-2xl sm:text-3xl font-bold tabular-nums text-gray-900 dark:text-white">{{ number_format($stats['servicios']) }}</p>
-                <div class="mt-3">
+            <div class="p-4 sm:p-5">
+                <a href="{{ route('clientes.index') }}" class="block">
+                    <p class="pr-6 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Clientes</p>
+                    <p class="mt-2 text-2xl sm:text-3xl font-bold tabular-nums text-gray-900 dark:text-white">{{ number_format($stats['clientes']) }}</p>
+                </a>
+                <a href="{{ route('servicios.index') }}" class="mt-3 block">
+                    <div class="flex items-center justify-between gap-2 text-[10px] mb-1">
+                        <span class="text-gray-400 dark:text-gray-500">Servicios activos</span>
+                        <span class="font-semibold tabular-nums text-gray-700 dark:text-gray-200">{{ number_format($stats['servicios']) }}</span>
+                    </div>
                     <div class="flex items-center justify-between text-[10px] mb-1">
                         <span class="text-gray-400 dark:text-gray-500">Índice de salud</span>
                         <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ number_format($salud, 1) }}%</span>
@@ -55,7 +50,26 @@
                     <div class="h-1.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
                         <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all" style="width: {{ $saludCirc }}%"></div>
                     </div>
-                </div>
+                </a>
+            </div>
+        </div>
+
+        @php
+            $cotizacionDolar = \App\Models\CotizacionDolar::actual();
+        @endphp
+        <div data-kpi="cotizacion" class="group relative overflow-hidden rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#12161f] shadow-sm hover:border-amber-400/60 dark:hover:border-amber-500/40 transition-all">
+            <button type="button" data-kpi-ocultar class="absolute top-2 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 hover:text-gray-800 hover:bg-gray-100 dark:text-gray-500 dark:hover:text-gray-100 dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" title="Ocultar" aria-label="Ocultar cotización dólar">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+            </button>
+            <a href="{{ route('cotizacion-dolar.index') }}" class="block p-4 sm:p-5">
+                <p class="pr-6 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Cotización dólar</p>
+                @if($cotizacionDolar)
+                    <p class="mt-2 text-2xl sm:text-3xl font-bold tabular-nums text-gray-900 dark:text-white">{{ \App\Models\Producto::formatoNumero($cotizacionDolar->valor) }}</p>
+                    <p class="mt-3 text-[11px] text-gray-500 dark:text-gray-400">1 USD en Gs · {{ $cotizacionDolar->fecha?->format('d/m/Y') ?? 'hoy' }}</p>
+                @else
+                    <p class="mt-2 text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">—</p>
+                    <p class="mt-3 text-[11px] text-amber-600 dark:text-amber-400">Cargar tipo de cambio</p>
+                @endif
             </a>
         </div>
 
@@ -174,7 +188,7 @@
 
         var labels = {
             clientes: 'Clientes',
-            servicios: 'Servicios activos',
+            cotizacion: 'Cotización dólar',
             cobros: 'Cobros del mes',
             tickets: 'Tickets abiertos',
             'instalados-hoy': 'Instalados hoy',

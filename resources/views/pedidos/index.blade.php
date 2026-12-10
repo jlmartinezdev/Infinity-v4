@@ -77,7 +77,14 @@
         'mostrarInstaladosInitial' => request('mostrar_instalados', '1'),
         'pedidoFormConfig' => [
             'pedidoId' => 'Nuevo',
-            'planes' => $planes->map(fn($p) => ['plan_id' => $p->plan_id, 'nombre' => $p->nombre, 'precio' => $p->precio, 'tecnologia_id' => $p->tecnologia_id])->toArray(),
+            'planes' => $planes->map(fn($p) => [
+                'plan_id' => $p->plan_id,
+                'nombre' => $p->nombre,
+                'precio' => $p->enDolares() ? $p->precioEnGuaraniesONull() : (float) $p->precio,
+                'precio_texto' => $p->precioTexto(),
+                'moneda' => $p->enDolares() ? 'USD' : 'PYG',
+                'tecnologia_id' => $p->tecnologia_id,
+            ])->toArray(),
             'estadoId' => $estado->estado_id ?? 1,
             'buscarClienteUrl' => route('pedidos.buscar-cliente'),
             'verificarTelefonoUrl' => route('pedidos.verificar-telefono'),

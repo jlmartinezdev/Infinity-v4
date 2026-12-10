@@ -1509,9 +1509,37 @@
                             </a>
                         @endif
                         @if($u?->tienePermiso('facturas.crear'))
-                            <a href="{{ route('facturas.generar-interna', ['cliente_id' => $cliente->cliente_id]) }}" class="cd-header-btn">
-                                Generar factura
-                            </a>
+                            @php
+                                $serviciosParaFactura = $cliente->servicios
+                                    ->filter(fn ($s) => $s->estado !== \App\Models\Servicio::ESTADO_CANCELADO)
+                                    ->sortBy(fn ($s) => [($s->estado === \App\Models\Servicio::ESTADO_ACTIVO ? 0 : 1), $s->servicio_id])
+                                    ->values();
+                            @endphp
+                            @if($serviciosParaFactura->count() === 1)
+                                <a href="{{ route('facturas.crear-interna-servicio', $serviciosParaFactura->first()) }}" class="cd-header-btn">
+                                    Generar factura
+                                </a>
+                                <a href="{{ route('facturas.crear-interna-servicio-especial', $serviciosParaFactura->first()) }}" class="cd-header-btn">
+                                    Factura especial
+                                </a>
+                            @elseif($serviciosParaFactura->isNotEmpty())
+                                <details class="cd-factura-menu">
+                                    <summary class="cd-header-btn">Generar factura</summary>
+                                    <div class="cd-factura-menu__list">
+                                        @foreach($serviciosParaFactura as $servicioFactura)
+                                            <a href="{{ route('facturas.crear-interna-servicio', $servicioFactura) }}">{{ $servicioFactura->etiqueta() }}</a>
+                                        @endforeach
+                                    </div>
+                                </details>
+                                <details class="cd-factura-menu">
+                                    <summary class="cd-header-btn">Factura especial</summary>
+                                    <div class="cd-factura-menu__list">
+                                        @foreach($serviciosParaFactura as $servicioFactura)
+                                            <a href="{{ route('facturas.crear-interna-servicio-especial', $servicioFactura) }}">{{ $servicioFactura->etiqueta() }}</a>
+                                        @endforeach
+                                    </div>
+                                </details>
+                            @endif
                         @endif
                         @if($u?->tienePermiso('factura-interna.crear') && $facturaAccion)
                             <a href="{{ route('factura-internas.show', $facturaAccion) }}" class="cd-header-btn cd-header-btn--sky">

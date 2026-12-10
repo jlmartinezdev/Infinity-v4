@@ -13,7 +13,7 @@
                 <select name="plan_id" required class="w-full px-3 py-2 rounded-lg border dark:bg-gray-700">
                     <option value="">Seleccionar plan…</option>
                     @foreach($planes as $plan)
-                        <option value="{{ $plan->plan_id }}">{{ $plan->nombre }} — {{ $plan->velocidad }} — Gs. {{ number_format($plan->precio, 0, ',', '.') }}</option>
+                        <option value="{{ $plan->plan_id }}">{{ $plan->nombre }} — {{ $plan->velocidad }} — {{ $plan->precioTexto() }}</option>
                     @endforeach
                 </select>
                 <textarea name="beneficios" rows="3" placeholder="Beneficios (texto libre)" class="w-full px-3 py-2 rounded-lg border dark:bg-gray-700"></textarea>

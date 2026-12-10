@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Cliente;
 use App\Models\Cobro;
+use App\Models\CotizacionDolar;
 use App\Models\CobroResumen;
 use App\Models\Factura;
 use App\Models\FacturacionParametro;
@@ -72,6 +73,49 @@ class FacturacionService
             ->unique()
             ->values()
             ->all();
+    }
+
+    /**
+     * Texto del precio de la línea: guaraníes del plan, o dólares por el tipo de cambio.
+     */
+    public static function textoPrecioFactura(Servicio $servicio, float $precioGs): string
+    {
+        $gs = number_format($precioGs, 0, ',', '.').' Gs.';
+        if (! $servicio->facturaEnDolares()) {
+            return $gs;
+        }
+
+        $base = $servicio->precioMensualFacturable();
+        $cambio = (float) ($base['tipo_cambio'] ?? 0);
+        $usd = $cambio > 0 ? round($precioGs / $cambio, 2) : (float) $base['usd'];
+
+        return sprintf(
+            'USD %s x %s = %s',
+            number_format($usd, 2, ',', '.'),
+            number_format($cambio, 0, ',', '.'),
+            $gs
+        );
+    }
+
+    /**
+     * @return array{precio: float, descripcion: string, tipo_cambio: ?float, periodo: string}
+     */
+    private function lineaMensualServicio(Servicio $servicio, Carbon $periodoDesde, Carbon $periodoHasta): array
+    {
+        $base = $servicio->precioMensualFacturable();
+        $precio = self::calcularPrecioProrrateado($servicio, $periodoDesde, $periodoHasta, $base['guaranies']);
+        $desdeServicio = $servicio->fecha_instalacion && Carbon::parse($servicio->fecha_instalacion)->between($periodoDesde, $periodoHasta)
+            ? Carbon::parse($servicio->fecha_instalacion)->format('d/m/Y')
+            : $periodoDesde->format('d/m/Y');
+        $periodoStr = $desdeServicio.' hasta '.$periodoHasta->format('d/m/Y');
+        $nombrePlan = $servicio->plan?->nombre ?? 'N/A';
+
+        return [
+            'precio' => $precio,
+            'descripcion' => sprintf('%s - %s - Desde %s', $nombrePlan, self::textoPrecioFactura($servicio, $precio), $periodoStr),
+            'tipo_cambio' => $base['tipo_cambio'],
+            'periodo' => $periodoStr,
+        ];
     }
 
     /**
@@ -354,17 +398,16 @@ class FacturacionService
             $totalImpuestos = 0;
             $total = 0;
 
+            $tipoCambioFactura = null;
+
             foreach ($servicios as $servicio) {
-                $plan = $servicio->plan;
-                $precioPlan = $plan ? (float) $plan->precio : 0;
-                $precio = self::calcularPrecioProrrateado($servicio, $periodoDesde, $periodoHasta, $precioPlan);
-                $nombrePlan = $plan ? $plan->nombre : 'N/A';
-                $precioFormateado = number_format($precio, 0, ',', '.');
-                $desdeServicio = $servicio->fecha_instalacion && Carbon::parse($servicio->fecha_instalacion)->between($periodoDesde, $periodoHasta)
-                    ? Carbon::parse($servicio->fecha_instalacion)->format('d/m/Y')
-                    : $periodoDesde->format('d/m/Y');
-                $periodoStr = $desdeServicio.' hasta '.$periodoHasta->format('d/m/Y');
-                $descripcion = sprintf('%s - %s Gs. - Desde %s', $nombrePlan, $precioFormateado, $periodoStr);
+                $linea = $this->lineaMensualServicio($servicio, $periodoDesde, $periodoHasta);
+                $precio = $linea['precio'];
+                $periodoStr = $linea['periodo'];
+                $descripcion = $linea['descripcion'];
+                if ($linea['tipo_cambio']) {
+                    $tipoCambioFactura = $linea['tipo_cambio'];
+                }
 
                 $calc = FacturaDetalle::calcularDesdePrecioIvaIncluido(1, $precio, $impuestoPlan);
 
@@ -427,6 +470,7 @@ class FacturacionService
             $this->aplicarCanjesLoyaltyEnEmision($factura, $subtotal, $totalImpuestos, $total, $impuestoExento?->id);
             $aplicadoSaldo = $this->aplicarSaldoAFavorEnFactura($factura, $servicios, $subtotal, $totalImpuestos, $total, $impuestoExento);
             $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total, $aplicadoSaldo >= $total - 0.009);
+            $this->guardarTipoCambioFactura($factura, $tipoCambioFactura);
             $this->imputarCobrosLibresAFactura($factura, $aplicadoSaldo);
 
             return $factura->fresh(['detalles', 'cliente']);
@@ -535,17 +579,16 @@ class FacturacionService
                 $totalImpuestos = 0;
                 $total = 0;
 
+                $tipoCambioFactura = null;
+
                 foreach ($serviciosCliente as $servicio) {
-                    $plan = $servicio->plan;
-                    $precioPlan = $plan ? (float) $plan->precio : 0;
-                    $precio = self::calcularPrecioProrrateado($servicio, $periodoDesde, $periodoHasta, $precioPlan);
-                    $nombrePlan = $plan ? $plan->nombre : 'N/A';
-                    $precioFormateado = number_format($precio, 0, ',', '.');
-                    $desdeServicio = $servicio->fecha_instalacion && Carbon::parse($servicio->fecha_instalacion)->between($periodoDesde, $periodoHasta)
-                        ? Carbon::parse($servicio->fecha_instalacion)->format('d/m/Y')
-                        : $periodoDesde->format('d/m/Y');
-                    $periodoStr = $desdeServicio.' hasta '.$periodoHasta->format('d/m/Y');
-                    $descripcion = sprintf('%s - %s Gs. - Desde %s', $nombrePlan, $precioFormateado, $periodoStr);
+                    $linea = $this->lineaMensualServicio($servicio, $periodoDesde, $periodoHasta);
+                    $precio = $linea['precio'];
+                    $periodoStr = $linea['periodo'];
+                    $descripcion = $linea['descripcion'];
+                    if ($linea['tipo_cambio']) {
+                        $tipoCambioFactura = $linea['tipo_cambio'];
+                    }
 
                     $calc = FacturaDetalle::calcularDesdePrecioIvaIncluido(1, $precio, $impuestoPlan);
 
@@ -595,6 +638,7 @@ class FacturacionService
                 $this->aplicarCanjesLoyaltyEnEmision($factura, $subtotal, $totalImpuestos, $total, $impuestoExento?->id);
                 $aplicadoSaldo = $this->aplicarSaldoAFavorEnFactura($factura, $serviciosCliente, $subtotal, $totalImpuestos, $total, $impuestoExento);
                 $this->finalizarTotalesTrasSaldoFavor($factura, $subtotal, $totalImpuestos, $total, $aplicadoSaldo >= $total - 0.009);
+                $this->guardarTipoCambioFactura($factura, $tipoCambioFactura);
                 $this->imputarCobrosLibresAFactura($factura, $aplicadoSaldo);
 
                 return $factura->fresh(['detalles', 'cliente']);
@@ -936,6 +980,20 @@ class FacturacionService
 
         $factura->update($updates);
         $this->actualizarEstadoPagoServiciosDeFacturaInterna($factura->id, $pagada ? 'pagado' : 'pendiente');
+    }
+
+    private function guardarTipoCambioFactura(FacturaInterna $factura, ?float $tipoCambio): void
+    {
+        if (! $tipoCambio || $tipoCambio <= 0) {
+            return;
+        }
+
+        $nota = 'Tipo de cambio: '.CotizacionDolar::etiquetaDe($tipoCambio);
+        $obs = trim((string) $factura->observaciones);
+        $factura->update([
+            'tipo_cambio' => $tipoCambio,
+            'observaciones' => $obs === '' ? $nota : $obs.' '.$nota,
+        ]);
     }
 
     /**
@@ -2328,15 +2386,17 @@ class FacturacionService
         );
         $inicioPeriodo = $detalle['periodo_desde'];
         $nombrePlan = $servicio->plan?->nombre ?? 'N/A';
-        $montoStr = number_format($monto, 0, ',', '.');
+        $precioTexto = $servicio->facturaEnDolares()
+            ? self::textoPrecioFactura($servicio, $monto)
+            : number_format($monto, 0, ',', '.').' Gs.';
         $descripcion = sprintf(
-            'Cancelación — %s — prorr. %s a %s (%d/%d días) — %s Gs.',
+            'Cancelación — %s — prorr. %s a %s (%d/%d días) — %s',
             $nombrePlan,
             $inicioPeriodo->format('d/m/Y'),
             $fechaCancelacion->format('d/m/Y'),
             $detalle['dias_usados'],
             $detalle['dias_en_mes'],
-            $montoStr
+            $precioTexto
         );
 
         $factura = DB::transaction(function () use ($servicio, $cliente, $fechaCancelacion, $inicioPeriodo, $monto, $diasVencimiento, $impuestoExento, $impuestoPlan, $usuarioId, $descripcion) {
@@ -2639,8 +2699,8 @@ class FacturacionService
         $servicio->loadMissing(['plan', 'cliente']);
         $fechaCambio = Carbon::now()->startOfDay();
 
-        $precioViejo = (float) ($planAnterior->precio ?? 0);
-        $precioNuevo = (float) ($servicio->plan?->precio ?? 0);
+        $precioViejo = $planAnterior->precioFacturable()['guaranies'];
+        $precioNuevo = ($servicio->plan ?? $planAnterior)->precioFacturable()['guaranies'];
         $mismoPrecioPlan = abs($precioViejo - $precioNuevo) < 0.00001;
         $pror = self::calcularMontosProrrateoCambioPlan($fechaCambio, $precioViejo, $precioNuevo);
         if ($mismoPrecioPlan) {
