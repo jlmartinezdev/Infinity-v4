@@ -282,6 +282,19 @@
                 class="wa-accent rounded-lg px-2.5 py-1.5 text-xs font-medium hover:opacity-80"
                 title="Plantilla para retomar el pedido pendiente"
               >Retomar pedido</a>
+              <button
+                v-if="puedeEditar && hiloMeta.ticket && plantillaTicketNombre"
+                type="button"
+                class="wa-accent rounded-lg px-2.5 py-1.5 text-xs font-medium hover:opacity-80"
+                title="Plantilla para retomar el caso del ticket"
+                data-retomar-caso
+                :data-tel="telActivo"
+                :data-nombre="nombreParaPlantillaPedido()"
+                :data-ticket="hiloMeta.ticket.id"
+                :data-asunto="hiloMeta.ticket.asunto || 'soporte'"
+                :data-plantilla="plantillaTicketNombre"
+                :data-lang="plantillaTicket?.idioma || 'es'"
+              >Retomar caso</button>
               <a
                 v-if="puedeEditar"
                 :href="plantillaUrl(telActivo)"
@@ -551,9 +564,21 @@
           </div>
 
           <template v-if="puedeEditar && configured">
-            <div v-if="hiloMeta.fuera_ventana" class="wa-warn relative z-10 border-t px-4 py-2 text-xs">
-              Fuera de ventana 24 h: el texto libre va a fallar.
-              <a :href="hiloMeta.pedido && plantillaPedidoNombre ? plantillaPedidoUrl(telActivo) : plantillaUrl(telActivo)" class="font-semibold underline">{{ hiloMeta.pedido && plantillaPedidoNombre ? 'Retomar pedido con plantilla' : 'Enviar con plantilla APPROVED' }}</a>
+            <div v-if="hiloMeta.fuera_ventana" class="wa-warn relative z-10 flex flex-wrap items-center gap-2 border-t px-4 py-2 text-xs">
+              <span>Fuera de ventana 24 h: el texto libre va a fallar.</span>
+              <button
+                v-if="hiloMeta.ticket && plantillaTicketNombre"
+                type="button"
+                class="wa-chip wa-chip-on rounded-lg px-2.5 py-1 text-xs font-semibold"
+                data-retomar-caso
+                :data-tel="telActivo"
+                :data-nombre="nombreParaPlantillaPedido()"
+                :data-ticket="hiloMeta.ticket.id"
+                :data-asunto="hiloMeta.ticket.asunto || 'soporte'"
+                :data-plantilla="plantillaTicketNombre"
+                :data-lang="plantillaTicket?.idioma || 'es'"
+              >Retomar caso</button>
+              <a v-else :href="enlacePlantillaVentana.href" class="font-semibold underline">{{ enlacePlantillaVentana.texto }}</a>
             </div>
             <div
               v-if="sugerenciaIa && puedeEditar"
@@ -1325,6 +1350,7 @@ export default {
     puedeCrearCobro: { type: Boolean, default: false },
     pedidoFormConfig: { type: Object, default: null },
     plantillaPedido: { type: Object, default: null },
+    plantillaTicket: { type: Object, default: null },
     urls: { type: Object, default: () => ({}) },
     flash: { type: Object, default: () => ({}) },
   },
@@ -1486,6 +1512,18 @@ export default {
     plantillaPedidoNombre() {
       return String(this.plantillaPedido?.nombre || '').trim();
     },
+    plantillaTicketNombre() {
+      return String(this.plantillaTicket?.nombre || '').trim();
+    },
+    enlacePlantillaVentana() {
+      if (this.hiloMeta.ticket && this.plantillaTicketNombre) {
+        return { href: this.plantillaTicketUrl(this.telActivo), texto: 'Retomar caso con plantilla' };
+      }
+      if (this.hiloMeta.pedido && this.plantillaPedidoNombre) {
+        return { href: this.plantillaPedidoUrl(this.telActivo), texto: 'Retomar pedido con plantilla' };
+      }
+      return { href: this.plantillaUrl(this.telActivo), texto: 'Enviar con plantilla APPROVED' };
+    },
     puedeGuardarContacto() {
       const nombre = (this.contactoForm.nombre || '').trim();
       return !!(nombre || this.contactoForm.cliente_id || this.contactoForm.quitar_cliente);
@@ -1584,6 +1622,14 @@ export default {
       const letters = name.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g) || [];
       if (letters.length < 2) return 'cliente';
       return name.slice(0, 80);
+    },
+    plantillaTicketUrl(tel) {
+      const url = new URL(this.plantillaUrl(tel), window.location.origin);
+      const ticket = this.hiloMeta.ticket || {};
+      const asunto = String(ticket.asunto || 'soporte').replace(/\s+/g, ' ').trim().slice(0, 80) || 'soporte';
+      url.searchParams.set('plantilla', this.plantillaTicketNombre);
+      url.searchParams.set('params', [this.nombreParaPlantillaPedido(), String(ticket.id || '0'), asunto].join('\n'));
+      return `${url.pathname}${url.search}`;
     },
     ticks(estado) {
       if (estado === 'nota') return '';
@@ -1779,6 +1825,7 @@ export default {
           clasificacion_label: data.clasificacion_label,
           clasificacion_color: data.clasificacion_color,
           pedido: data.pedido || null,
+          ticket: data.ticket || null,
           fuera_ventana: data.fuera_ventana,
           sugerencia_ia: data.sugerencia_ia || null,
           total: data.total,

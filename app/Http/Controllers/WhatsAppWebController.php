@@ -1123,6 +1123,7 @@ class WhatsAppWebController extends Controller
             'clasificacion_label' => $clasif['label'],
             'clasificacion_color' => $clasif['color'],
             'pedido' => $this->pedidoAsociadoAlNumero($tel, $contacto?->cliente_id ? (int) $contacto->cliente_id : null),
+            'ticket' => $this->ticketAbiertoDelNumero($tel, $contacto?->cliente_id ? (int) $contacto->cliente_id : null),
             'encargado' => app(\App\Services\WhatsApp\WhatsappEncargoService::class)
                 ->payload($contacto, (int) $request->user()->usuario_id),
             'fuera_ventana' => $fueraVentana,
@@ -1958,6 +1959,56 @@ class WhatsAppWebController extends Controller
             'label' => 'Pedido asociado',
             'descripcion' => $detalle,
             'url' => route('pedidos.index', ['pedido' => $pedido->pedido_id, 'vista' => 'lista']),
+        ];
+    }
+
+    /**
+     * Ticket todavía abierto del cliente de este número, para retomar el chat con plantilla.
+     *
+     * @return array{id:int,asunto:string,label:string}|null
+     */
+    private function ticketAbiertoDelNumero(?string $tel, ?int $clienteId): ?array
+    {
+        if (! $clienteId && $tel) {
+            $cliente = $this->whatsapp->findClienteByPhone($tel);
+            $clienteId = $cliente ? (int) $cliente->cliente_id : null;
+        }
+
+        $query = Ticket::query()
+            ->with('ticketAsunto:id,nombre')
+            ->whereNotIn('estado', Ticket::estadosStaffCerrados());
+
+        if ($clienteId) {
+            $query->where('cliente_id', $clienteId);
+        } elseif ($tel) {
+            $ticketId = WhatsappMensaje::query()
+                ->where('telefono', $tel)
+                ->whereNotNull('ticket_id')
+                ->latest('id')
+                ->value('ticket_id');
+            if (! $ticketId) {
+                return null;
+            }
+            $query->whereKey($ticketId);
+        } else {
+            return null;
+        }
+
+        $ticket = $query->orderByDesc('id')->first(['id', 'ticket_asunto_id', 'estado']);
+        if (! $ticket) {
+            return null;
+        }
+
+        $asunto = trim((string) ($ticket->ticketAsunto?->nombre ?? ''));
+        $asunto = trim((string) preg_replace('/\s+/u', ' ', $asunto));
+        if ($asunto === '') {
+            $asunto = 'soporte';
+        }
+
+        return [
+            'id' => (int) $ticket->id,
+            'asunto' => mb_substr($asunto, 0, 80),
+            'label' => 'Ticket #'.$ticket->id,
         ];
     }
 

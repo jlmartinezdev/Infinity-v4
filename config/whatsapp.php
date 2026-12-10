@@ -274,6 +274,8 @@ TXT,
         'ticket_asignado' => env('WHATSAPP_TEMPLATE_TICKET_ASIGNADO', ''),
         /** Ver docs/whatsapp-plantilla-ticket-resuelto.md */
         'ticket_resuelto' => env('WHATSAPP_TEMPLATE_TICKET_RESUELTO', 'ticket_resuelto'),
+        /** Ver docs/whatsapp-plantilla-ticket-seguimiento.md */
+        'ticket_seguimiento' => env('WHATSAPP_TEMPLATE_TICKET_SEGUIMIENTO', 'ticket_seguimiento_v2'),
         'factura' => env('WHATSAPP_TEMPLATE_FACTURA', ''),
         /** Ver docs/whatsapp-plantilla-factura-reclamo.md — vacío hasta que la plantilla esté APPROVED */
         'factura_reclamo' => env('WHATSAPP_TEMPLATE_FACTURA_RECLAMO', ''),
@@ -305,6 +307,7 @@ TXT,
     'template_languages' => [
         'ticket_asignado' => env('WHATSAPP_TEMPLATE_TICKET_ASIGNADO_LANG', ''),
         'ticket_resuelto' => env('WHATSAPP_TEMPLATE_TICKET_RESUELTO_LANG', ''),
+        'ticket_seguimiento' => env('WHATSAPP_TEMPLATE_TICKET_SEGUIMIENTO_LANG', 'es'),
         'factura' => env('WHATSAPP_TEMPLATE_FACTURA_LANG', ''),
         'factura_reclamo' => env('WHATSAPP_TEMPLATE_FACTURA_RECLAMO_LANG', ''),
         'enlace_caido' => env('WHATSAPP_TEMPLATE_ENLACE_CAIDO_LANG', ''),

@@ -20,6 +20,7 @@ if (el) {
         puedeCrearCobro: !!cfg.puedeCrearCobro,
         pedidoFormConfig: cfg.pedidoFormConfig || null,
         plantillaPedido: cfg.plantillaPedido || null,
+        plantillaTicket: cfg.plantillaTicket || null,
         urls: cfg.urls || {},
         flash: cfg.flash || {},
       });
