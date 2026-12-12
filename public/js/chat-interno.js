@@ -180,12 +180,16 @@ if (cfg) {
         const activo = actual && Number(actual.id) === Number(item.id);
         const nombre = item.titulo || 'Chat';
         const pedidos = Number(item.acciones_pendientes) || 0;
+        const noLeidos = Number(item.no_leidos) || 0;
         const aviso = pedidos > 0
             ? '<span class="st-tag">' + pedidos + (pedidos === 1 ? ' pedido de acción' : ' pedidos de acción') + '</span>'
             : '';
-        return '<button type="button" class="st-dm' + (activo ? ' activo' : '') + '" data-id="' + item.id + '">'
+        const badge = noLeidos > 0
+            ? '<span class="st-badge">' + (noLeidos > 99 ? '99+' : noLeidos) + '</span>'
+            : '';
+        return '<button type="button" class="st-dm' + (activo ? ' activo' : '') + (noLeidos > 0 ? ' noleido' : '') + '" data-id="' + item.id + '">'
             + '<span class="st-av">' + escapar(iniciales(nombre)) + '</span>'
-            + '<span class="txt"><span class="fila"><b>' + escapar(nombre) + '</b><small>' + escapar(horaCorta(item.ultimo && item.ultimo.creado_at)) + '</small></span>'
+            + '<span class="txt"><span class="fila"><b>' + escapar(nombre) + '</b><span class="st-dm-lado"><small>' + escapar(horaCorta(item.ultimo && item.ultimo.creado_at)) + '</small>' + badge + '</span></span>'
             + '<small class="prev">' + escapar(preview(item)) + '</small>' + aviso + '</span></button>';
     }
 
@@ -440,6 +444,15 @@ if (cfg) {
         return '<div class="st-linea"><p>' + marcarMenciones(mensaje.cuerpo) + '</p>' + htmlPie(mensaje, propio) + '</div>';
     }
 
+    function bajarAlFinal() {
+        const ir = () => { hilo.scrollTop = hilo.scrollHeight; };
+        ir();
+        requestAnimationFrame(() => {
+            ir();
+            requestAnimationFrame(ir);
+        });
+    }
+
     function pintarMensajes(conservar) {
         cerrarMenu();
         const top = hilo.scrollTop;
@@ -449,7 +462,14 @@ if (cfg) {
             anterior = mensaje;
             return html;
         }).join('');
-        hilo.scrollTop = conservar ? top : hilo.scrollHeight;
+        if (conservar) {
+            hilo.scrollTop = top;
+        } else {
+            bajarAlFinal();
+            hilo.querySelectorAll('img').forEach((img) => {
+                if (!img.complete) img.addEventListener('load', bajarAlFinal, { once: true });
+            });
+        }
         const mios = mensajesActuales.filter((mensaje) => pendientesMios(mensaje).length).length;
         irAcciones.classList.toggle('hidden', mios < 1);
         irAcciones.textContent = mios + (mios === 1 ? ' Acción pendiente' : ' Acciones pendientes');
@@ -545,9 +565,9 @@ if (cfg) {
             ? (actual.participantes || []).map((persona) => persona.name).join(', ')
             : 'Mensaje directo';
         avatarHilo.textContent = iniciales(actual.titulo);
+        mostrarHilo(true);
         pintarMensajes();
         pintarDetalle();
-        mostrarHilo(true);
         pintarAsignados();
         const idx = conversaciones.findIndex((item) => Number(item.id) === Number(actual.id));
         if (idx >= 0) {

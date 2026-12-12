@@ -249,7 +249,10 @@
 .st-dm b { display: block; font-size: 12px; color: #fff; }
 .st-dm small, .st-meta { color: var(--muted); font-size: 11px; }
 .st-dm .txt { min-width: 0; flex: 1; }
-.st-dm .fila { display: flex; justify-content: space-between; gap: 8px; }
+.st-dm .fila { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.st-dm-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.st-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+.st-dm.noleido .prev { color: #e2e8f0; font-weight: 600; }
 .st-dm .fila small, .st-dm .prev { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .st-tag { display: inline-flex; margin-top: 6px; color: #fbbf24; background: rgba(69,26,3,.4); border: 1px solid rgba(180,83,9,.5); border-radius: 4px; padding: 2px 6px; font-size: 10px; font-weight: 600; }
 .st-yo { display: flex; gap: 10px; align-items: center; padding: 12px; border-top: 1px solid rgba(30,41,59,.7); background: rgba(7,13,25,.7); }
