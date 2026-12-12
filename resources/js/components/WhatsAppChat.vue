@@ -781,6 +781,14 @@
                 </button>
                 <button
                   type="button"
+                  class="wa-icon-btn inline-flex h-[42px] shrink-0 items-center rounded-full px-3 text-[12px] font-semibold disabled:opacity-40"
+                  :disabled="hiloMeta.fuera_ventana || enviando"
+                  title="Enviar una foto, un video o un audio guardado"
+                  data-wa-recurso
+                  @click="marcarChatRecurso"
+                >Recurso</button>
+                <button
+                  type="button"
                   class="wa-nota-btn inline-flex h-[42px] shrink-0 items-center rounded-full px-3 text-[12px] font-semibold"
                   title="Nota para el equipo. No se envía al cliente."
                   @click="notaAbierta = !notaAbierta"
@@ -794,8 +802,9 @@
                   autocomplete="off"
                   class="wa-input max-h-28 min-h-[42px] flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-[15px] focus:ring-0 disabled:opacity-50"
                   :disabled="hiloMeta.fuera_ventana"
-                  :title="hiloMeta.fuera_ventana ? 'Fuera de ventana 24 h: usá una plantilla aprobada' : 'Enter envía · Shift+Enter nueva línea'"
+                  :title="hiloMeta.fuera_ventana ? 'Fuera de ventana 24 h: usá una plantilla aprobada' : 'Enter envía · Shift+Enter nueva línea · Ctrl+V pega una imagen'"
                   @input="onComposerInput"
+                  @paste="onPegarImagen"
                   @keydown.enter.exact.prevent="enviarTexto"
                 />
                 <button
@@ -2082,9 +2091,75 @@ export default {
         this.regenerandoSugerencia = false;
       }
     },
+    marcarChatRecurso() {
+      window.__waChat = this;
+    },
     abrirSelectorAdjunto() {
       if (this.hiloMeta.fuera_ventana || this.enviando) return;
       this.$refs.fileInput?.click();
+    },
+    onPegarImagen(ev) {
+      if (this.hiloMeta.fuera_ventana || this.enviando) return;
+      const data = ev.clipboardData;
+      if (!data) return;
+      let file = null;
+      const items = data.items ? Array.from(data.items) : [];
+      for (const item of items) {
+        if (item.kind === 'file' && String(item.type || '').toLowerCase().startsWith('image/')) {
+          file = item.getAsFile();
+          break;
+        }
+      }
+      if (!file && data.files) {
+        file = Array.from(data.files).find((f) => String(f.type || '').toLowerCase().startsWith('image/')) || null;
+      }
+      if (!file) return;
+      ev.preventDefault();
+      this.prepararImagenPegada(file);
+    },
+    async prepararImagenPegada(file) {
+      const mime = String(file.type || 'image/png').toLowerCase();
+      let listo = file;
+      if (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/jpg') {
+        try {
+          listo = await this.imagenAPng(file);
+        } catch (_) {
+          this.showToast('No se pudo leer la imagen', false);
+          return;
+        }
+      }
+      if (!listo) return;
+      if (listo.size > 20 * 1024 * 1024) {
+        this.showToast('La imagen supera 20 MB', false);
+        return;
+      }
+      const ext = String(listo.type || '').includes('png') ? 'png' : 'jpg';
+      const name = listo.name && /\.(png|jpe?g)$/i.test(listo.name)
+        ? listo.name
+        : `imagen-${Date.now()}.${ext}`;
+      const named = listo.name === name
+        ? listo
+        : new File([listo], name, { type: listo.type || 'image/png' });
+      this.quitarAdjunto();
+      this.adjuntoPendiente = {
+        file: named,
+        name: named.name,
+        mime: named.type || mime,
+        label: 'Imagen',
+        previewUrl: URL.createObjectURL(named),
+      };
+      this.focusComposer();
+    },
+    async imagenAPng(file) {
+      const bmp = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0);
+      if (bmp.close) bmp.close();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) return null;
+      return new File([blob], `imagen-${Date.now()}.png`, { type: 'image/png' });
     },
     onAdjuntoSeleccionado(ev) {
       const file = ev.target?.files?.[0];

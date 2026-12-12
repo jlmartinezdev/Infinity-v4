@@ -18,6 +18,7 @@
         'memoria' => ['label' => 'Memoria', 'route' => 'whatsapp.memoria.index'],
         'contactos' => ['label' => 'Contactos', 'route' => 'whatsapp.contactos'],
         'asuntos' => ['label' => 'Asuntos', 'route' => 'whatsapp.asuntos.index'],
+        'recursos' => ['label' => 'Recursos', 'route' => 'whatsapp.recursos.index'],
         'enviar' => ['label' => 'Enviar', 'route' => 'whatsapp.enviar'],
     ];
     $waChats = \App\Models\WhatsappMensaje::cantidadChats();

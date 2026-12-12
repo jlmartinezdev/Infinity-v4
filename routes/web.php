@@ -100,6 +100,7 @@ use App\Http\Controllers\WhatsAppAsuntoController;
 use App\Http\Controllers\WhatsAppCasoController;
 use App\Http\Controllers\WhatsAppMemoriaController;
 use App\Http\Controllers\WhatsAppKpiController;
+use App\Http\Controllers\WhatsAppRecursoController;
 use App\Http\Controllers\WhatsAppWebController;
 use App\Http\Controllers\WispHubImportController;
 use Illuminate\Support\Facades\Route;
@@ -375,12 +376,18 @@ Route::middleware(['auth', 'permiso:whatsapp.ver'])->group(function () {
     Route::get('/whatsapp/memoria', [WhatsAppMemoriaController::class, 'index'])->name('whatsapp.memoria.index');
     Route::get('/whatsapp/soporte/impresoras/{reserva}/bat', [WhatsAppWebController::class, 'impresoraBat'])->name('whatsapp.impresora.bat');
     Route::get('/whatsapp/asuntos-json', [WhatsAppWebController::class, 'asuntosJson'])->name('whatsapp.asuntos.json');
+    Route::get('/whatsapp/recursos', [WhatsAppRecursoController::class, 'index'])->name('whatsapp.recursos.index');
+    Route::get('/whatsapp/recursos.json', [WhatsAppRecursoController::class, 'json'])->name('whatsapp.recursos.json');
+    Route::get('/whatsapp/recursos/{recurso}/archivo', [WhatsAppRecursoController::class, 'archivo'])->name('whatsapp.recursos.archivo');
     Route::get('/whatsapp/rapido/meta', [WhatsAppWebController::class, 'rapidoMeta'])->name('whatsapp.rapido.meta');
 });
 Route::middleware(['auth', 'permiso:whatsapp.editar'])->group(function () {
     Route::get('/whatsapp/enviar', [WhatsAppWebController::class, 'enviarForm'])->name('whatsapp.enviar');
     Route::post('/whatsapp/enviar', [WhatsAppWebController::class, 'enviar'])->name('whatsapp.enviar.store');
     Route::post('/whatsapp/enviar-adjunto', [WhatsAppWebController::class, 'enviarAdjunto'])->name('whatsapp.enviar-adjunto');
+    Route::post('/whatsapp/recursos', [WhatsAppRecursoController::class, 'store'])->name('whatsapp.recursos.store');
+    Route::delete('/whatsapp/recursos/{recurso}', [WhatsAppRecursoController::class, 'destroy'])->name('whatsapp.recursos.destroy');
+    Route::post('/whatsapp/recursos/{recurso}/enviar', [WhatsAppRecursoController::class, 'enviar'])->name('whatsapp.recursos.enviar');
     Route::post('/whatsapp/nota', [WhatsAppWebController::class, 'guardarNota'])->name('whatsapp.nota');
     Route::post('/whatsapp/mensajes/{mensaje}/reintentar', [WhatsAppWebController::class, 'reintentar'])->name('whatsapp.reintentar');
     Route::post('/whatsapp/marcar-leidos', [WhatsAppWebController::class, 'marcarLeidos'])->name('whatsapp.marcar-leidos');
