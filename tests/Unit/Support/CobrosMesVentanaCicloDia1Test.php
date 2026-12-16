@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Support;
 
+use App\Models\FacturaInterna;
 use App\Support\CobrosMesVentana;
 use Carbon\Carbon;
 use Tests\TestCase;
@@ -35,6 +36,30 @@ class CobrosMesVentanaCicloDia1Test extends TestCase
         );
 
         $this->assertSame('2027-01-01', $mes->toDateString());
+    }
+
+    public function test_la_especial_creada_en_diciembre_suma_en_diciembre(): void
+    {
+        $mes = CobrosMesVentana::mesCicloDeFactura(
+            Carbon::parse('2026-12-05 12:48:54'),
+            null,
+            null,
+            FacturaInterna::TIPO_SERVICIO_ESPECIAL,
+        );
+
+        $this->assertSame('2026-12-01', $mes->toDateString());
+    }
+
+    public function test_la_especial_de_noviembre_sigue_en_diciembre(): void
+    {
+        $mes = CobrosMesVentana::mesCicloDeFactura(
+            Carbon::parse('2026-11-15 10:00:00'),
+            null,
+            null,
+            FacturaInterna::TIPO_SERVICIO_ESPECIAL,
+        );
+
+        $this->assertSame('2026-12-01', $mes->toDateString());
     }
 
     public function test_lo_creado_el_20_sigue_en_el_mes_siguiente(): void

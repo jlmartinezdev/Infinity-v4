@@ -86,8 +86,8 @@ final class CobrosMesVentana
 
     /**
      * Total cobrado del mes: cada recibo una sola vez.
-     * Entra el del ciclo y el adelantado sin factura. Si un recibo ya está en el ciclo,
-     * su excedente no se vuelve a sumar.
+     * Entra el del ciclo, el adelantado sin factura y el cobro de una factura especial en el mes del pago.
+     * La especial creada desde el 1/12/2026 no sigue el ciclo: sale de ese filtro y suma en el mes de la fecha de pago.
      */
     public static function sumCobradoDelMes(Carbon $mesReferencia): float
     {
@@ -105,10 +105,51 @@ final class CobrosMesVentana
         $query->where(function ($q) use ($mesReferencia, $table) {
             $q->where(function ($ciclo) use ($mesReferencia, $table) {
                 self::aplicarFiltroRecibosCiclo($ciclo, $mesReferencia, $table);
+                self::excluirCobroFacturaEspecial($ciclo, $table);
             })->orWhere(function ($adelanto) use ($mesReferencia, $table) {
                 self::aplicarFiltroAdelantadoDelMes($adelanto, $mesReferencia, $table);
+                self::excluirCobroFacturaEspecial($adelanto, $table);
+            })->orWhere(function ($especial) use ($mesReferencia, $table) {
+                self::aplicarFiltroCobroEspecialDelMes($especial, $mesReferencia, $table);
             });
         });
+    }
+
+    /**
+     * Cobro de una factura especial creada desde el corte: suma en el mes calendario del pago.
+     *
+     * @param  Builder<Cobro>|QueryBuilder  $query
+     */
+    public static function aplicarFiltroCobroEspecialDelMes($query, Carbon $mesReferencia, string $table = 'cobros'): void
+    {
+        $mes = $mesReferencia->copy()->startOfMonth()->toDateString();
+        $query->whereRaw("DATE_FORMAT({$table}.fecha_pago, '%Y-%m-01') = ?", [$mes]);
+        $query->whereExists(function ($sub) use ($table) {
+            self::subqueryCobroFacturaEspecial($sub, $table);
+        });
+    }
+
+    /**
+     * @param  Builder<Cobro>|QueryBuilder  $query
+     */
+    public static function excluirCobroFacturaEspecial($query, string $table = 'cobros'): void
+    {
+        $query->whereNotExists(function ($sub) use ($table) {
+            self::subqueryCobroFacturaEspecial($sub, $table);
+        });
+    }
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder  $sub
+     */
+    private static function subqueryCobroFacturaEspecial($sub, string $table): void
+    {
+        $sub->selectRaw('1')
+            ->from('cobro_factura_interna as cfi_esp')
+            ->join('factura_internas as fi_esp', 'fi_esp.id', '=', 'cfi_esp.factura_interna_id')
+            ->whereColumn('cfi_esp.cobro_id', "{$table}.id")
+            ->where('fi_esp.tipo_factura', FacturaInterna::TIPO_SERVICIO_ESPECIAL)
+            ->whereDate('fi_esp.created_at', '>=', self::FECHA_CICLO_EN_EL_DIA);
     }
 
     /**
@@ -624,6 +665,7 @@ final class CobrosMesVentana
      * Mes del resumen al que pertenece una factura según su creación.
      * Desde el 1/12/2026, lo creado el día 1 entra en ese mismo mes,
      * salvo la factura del mes en curso (período completo de ese mes): esa suma en el mes siguiente.
+     * La factura especial creada desde esa fecha entra en el mes de su creación.
      * Lo creado cualquier otro día sigue contando en el mes siguiente.
      */
     public static function mesCicloDeFactura(
@@ -633,6 +675,9 @@ final class CobrosMesVentana
         ?string $tipoFactura = null,
     ): Carbon {
         $fecha = $fechaFactura->copy()->startOfDay();
+        if (self::facturaEspecialCuentaEnElMes($fecha, $tipoFactura)) {
+            return $fecha->copy()->startOfMonth();
+        }
         if (self::facturaMesEnCursoCuentaAlSiguiente($fecha, $periodoDesde, $periodoHasta, $tipoFactura)) {
             return $fecha->copy()->addMonthNoOverflow()->startOfMonth();
         }
@@ -687,12 +732,39 @@ final class CobrosMesVentana
         }
 
         $anticipo = self::sqlFacturaMesEnCurso($alias[1]);
+        $especial = self::sqlFacturaEspecialEnElMes($alias[1]);
+        $mismo = "DATE_FORMAT({$columna}, '{$formato}')";
 
         return "CASE
+            WHEN {$especial} THEN {$mismo}
             WHEN {$anticipo} THEN {$siguiente}
-            WHEN {$mismoMes} THEN DATE_FORMAT({$columna}, '{$formato}')
+            WHEN {$mismoMes} THEN {$mismo}
             ELSE {$siguiente}
         END";
+    }
+
+    /** Especial creada desde el corte: suma en el mes de created_at, no en el siguiente. */
+    public static function facturaEspecialCuentaEnElMes(Carbon $fechaFactura, ?string $tipoFactura): bool
+    {
+        if ($tipoFactura !== FacturaInterna::TIPO_SERVICIO_ESPECIAL) {
+            return false;
+        }
+
+        $corte = Carbon::parse(self::FECHA_CICLO_EN_EL_DIA)->startOfDay();
+
+        return $fechaFactura->copy()->startOfDay()->gte($corte);
+    }
+
+    public static function sqlFacturaEspecialEnElMes(string $alias): string
+    {
+        $corte = self::FECHA_CICLO_EN_EL_DIA;
+        $especial = FacturaInterna::TIPO_SERVICIO_ESPECIAL;
+        $created = "{$alias}.created_at";
+
+        return "(
+            {$alias}.tipo_factura = '{$especial}'
+            AND DATE({$created}) >= '{$corte}'
+        )";
     }
 
     /** SQL de la factura del día 1 cuyo período es el mismo mes de la creación. */
