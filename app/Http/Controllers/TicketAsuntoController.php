@@ -31,6 +31,7 @@ class TicketAsuntoController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate($this->reglas());
+        $validated['notificar_cliente'] = $request->boolean('notificar_cliente');
 
         TicketAsunto::create($validated);
 
@@ -45,6 +46,7 @@ class TicketAsuntoController extends Controller
     public function update(Request $request, TicketAsunto $ticket_asunto)
     {
         $validated = $request->validate($this->reglas($ticket_asunto));
+        $validated['notificar_cliente'] = $request->boolean('notificar_cliente');
 
         $ticket_asunto->update($validated);
 
@@ -58,6 +60,7 @@ class TicketAsuntoController extends Controller
             'icono'     => ['nullable', 'string', 'max:50'],
             'icono_svg' => ['nullable', 'string', Rule::in(TicketAsuntoIconos::claves())],
             'color'     => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'notificar_cliente' => ['nullable', 'boolean'],
         ];
     }
 

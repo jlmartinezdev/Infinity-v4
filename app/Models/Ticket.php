@@ -62,6 +62,32 @@ class Ticket extends Model
         return $this->belongsTo(TicketAsunto::class, 'ticket_asunto_id', 'id');
     }
 
+    /**
+     * El asunto decide si el cliente recibe aviso al cambiar de estado o al finalizar.
+     * Sin asunto, o si el asunto ya no existe, se mantiene el aviso.
+     */
+    public function notificaClientePorAsunto(): bool
+    {
+        if (! $this->ticket_asunto_id) {
+            return true;
+        }
+
+        $asunto = $this->relationLoaded('ticketAsunto') ? $this->ticketAsunto : null;
+        if ($asunto && array_key_exists('notificar_cliente', $asunto->getAttributes())) {
+            return (bool) $asunto->notificar_cliente;
+        }
+
+        $flag = TicketAsunto::query()
+            ->whereKey($this->ticket_asunto_id)
+            ->value('notificar_cliente');
+
+        if ($flag === null) {
+            return true;
+        }
+
+        return (int) $flag === 1;
+    }
+
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class, 'usuario_id', 'usuario_id');

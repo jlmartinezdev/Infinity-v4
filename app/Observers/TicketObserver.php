@@ -31,7 +31,7 @@ class TicketObserver
             $this->whatsappOutbound->ticketAsignado($ticket);
         }
 
-        if ($ticket->omitirAvisoCliente) {
+        if ($ticket->omitirAvisoCliente || ! $ticket->notificaClientePorAsunto()) {
             return;
         }
 

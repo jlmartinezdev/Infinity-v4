@@ -11,6 +11,10 @@
     $iconoActual = old('icono', $ticketAsunto?->getIconoOrDefault() ?? '🎫');
     $colorActual = old('color', $ticketAsunto?->getColorOrDefault() ?? '#8b5cf6');
     $nombreActual = old('nombre', $ticketAsunto?->nombre ?? '');
+    $notificarCliente = filter_var(
+        old('notificar_cliente', $ticketAsunto?->notificar_cliente ?? true),
+        FILTER_VALIDATE_BOOLEAN
+    );
 
     $colorPresets = [
         ['hex' => '#8b5cf6', 'nombre' => 'Violeta'],
@@ -41,6 +45,19 @@
             maxlength="120" required autofocus placeholder="Ej: No Tiene Internet, Solicitud APP TV, Cable Fibra Dañado...">
         @error('nombre')<p class="mt-1 text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
     </div>
+
+    <label class="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer">
+        <input type="hidden" name="notificar_cliente" value="0">
+        <input type="checkbox" name="notificar_cliente" value="1"
+            class="mt-0.5 rounded border-gray-300 dark:border-gray-600 text-purple-600 focus:ring-purple-500"
+            @checked($notificarCliente)>
+        <span>
+            <span class="block text-sm font-semibold text-gray-800 dark:text-gray-200">Avisar al cliente</span>
+            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                Notificación en la app cuando el ticket cambia de estado, y WhatsApp cuando queda resuelto. Si está apagado, este asunto no avisa al cliente.
+            </span>
+        </span>
+    </label>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {{-- Vista previa grande --}}

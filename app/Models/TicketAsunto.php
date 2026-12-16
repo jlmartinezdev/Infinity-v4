@@ -10,7 +10,14 @@ class TicketAsunto extends Model
 {
     protected $table = 'ticket_asuntos';
 
-    protected $fillable = ['nombre', 'icono', 'icono_svg', 'color'];
+    protected $fillable = ['nombre', 'icono', 'icono_svg', 'color', 'notificar_cliente'];
+
+    protected function casts(): array
+    {
+        return [
+            'notificar_cliente' => 'boolean',
+        ];
+    }
 
     public function tickets(): HasMany
     {

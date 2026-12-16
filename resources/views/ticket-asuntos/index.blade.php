@@ -71,7 +71,7 @@
                         <th scope="col" class="px-5 py-3.5 text-left w-16">ID</th>
                         <th scope="col" class="px-5 py-3.5 text-left w-20">Ícono SVG</th>
                         <th scope="col" class="px-5 py-3.5 text-left">Asunto & Clasificación</th>
-                        <th scope="col" class="px-5 py-3.5 text-center">Color Hex</th>
+                        <th scope="col" class="px-5 py-3.5 text-center">Aviso cliente</th>
                         <th scope="col" class="px-5 py-3.5 text-center">Tickets Asignados</th>
                         <th scope="col" class="px-5 py-3.5 text-right w-36">Acciones</th>
                     </tr>
@@ -89,27 +89,21 @@
                                 <x-asunto-icono :asunto="$asunto" size="md" class="shadow-xs hover:scale-105 transition-transform" />
                             </td>
 
-                            {{-- Nombre & Emoji --}}
                             <td class="px-5 py-3">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-sm font-bold text-gray-900 dark:text-gray-100">
-                                        {{ $asunto->nombre }}
-                                    </span>
-                                    <span class="text-xs text-gray-400" title="Emoji fallback">
-                                        {{ $asunto->getIconoOrDefault() }}
-                                    </span>
-                                </div>
+                                <span class="text-sm font-bold text-gray-900 dark:text-gray-100">
+                                    {{ $asunto->nombre }}
+                                </span>
                                 <span class="text-[11px] font-mono text-gray-400 dark:text-gray-500">
                                     svg: {{ $asunto->getIconoSvgKey() }}
                                 </span>
                             </td>
 
-                            {{-- Color Chip --}}
                             <td class="px-5 py-3 text-center">
-                                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-xs text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700/60 border border-gray-200 dark:border-gray-600">
-                                    <span class="w-3 h-3 rounded-full shrink-0 shadow-xs" style="background-color: {{ $asunto->getColorOrDefault() }};"></span>
-                                    {{ strtoupper($asunto->getColorOrDefault()) }}
-                                </span>
+                                @if($asunto->notificar_cliente)
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" title="Avisa al cliente al cambiar de estado o al finalizar">Sí</span>
+                                @else
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400" title="No avisa al cliente">No</span>
+                                @endif
                             </td>
 
                             {{-- Tickets Count --}}
