@@ -68,7 +68,7 @@
                 <div id="chat-archivo-nombre" class="st-archivo hidden"></div>
                 <div class="st-caja">
                     <div id="chat-menciones" class="st-menciones hidden" role="listbox"></div>
-                    <textarea id="chat-texto" rows="2" maxlength="4000" placeholder="Escribe un mensaje" title="Pegá una imagen para enviarla"></textarea>
+                    <div id="chat-texto" class="vacio" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Escribe un mensaje" data-placeholder="Escribe un mensaje" title="Pegá una imagen para enviarla"></div>
                     <input id="chat-archivo" type="file" class="sr-only">
                     <div class="st-caja-bar">
                         <div class="st-tools">
@@ -194,7 +194,7 @@
 .st-top-tools { gap: 8px; }
 .st-search { position: relative; display: block; }
 .st-search svg { position: absolute; left: 10px; top: 8px; width: 14px; height: 14px; fill: #64748b; }
-.st-search input, #chat-modal input[type="search"], #chat-modal input[type="text"], .st-caja textarea {
+.st-search input, #chat-modal input[type="search"], #chat-modal input[type="text"] {
     width: 100%; border: 1px solid var(--s750); background: var(--s850); color: var(--ink);
     border-radius: 8px; font: inherit; font-size: 12px; outline: none;
 }
@@ -312,8 +312,8 @@
 #chat-vista-bajar, #chat-vista-abrir, #chat-vista-cerrar { border: 0; background: transparent; color: #bae6fd; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
 #chat-composer { padding: 16px; background: var(--s900); border-top: 1px solid rgba(30,41,59,.7); }
 .st-caja { position: relative; background: var(--bg); border: 1px solid var(--s700); border-radius: 12px; padding: 10px; }
-.st-caja textarea { border: 0; background: transparent; color: #f1f5f9; resize: none; min-height: 44px; padding: 4px; font-size: 14px; }
-.st-caja textarea:focus { outline: none; }
+#chat-texto { display: block; width: 100%; border: 0; background: transparent; color: #f1f5f9; min-height: 44px; max-height: 140px; overflow: auto; padding: 4px; font-size: 16px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; outline: none; -webkit-user-select: text; user-select: text; }
+#chat-texto.vacio:before { content: attr(data-placeholder); color: #64748b; pointer-events: none; }
 .st-caja-bar { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(30,41,59,.8); }
 .st-tools { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .st-sep { width: 1px; height: 16px; background: #334155; margin: 0 4px; flex: none; }

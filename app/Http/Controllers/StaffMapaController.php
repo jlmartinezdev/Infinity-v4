@@ -32,6 +32,7 @@ class StaffMapaController extends Controller
             'urlRecorridos' => route('staff.mapa-tecnicos.recorridos'),
             'urlAjusteRecorrido' => route('staff.mapa-tecnicos.recorridos.ajuste'),
             'urlClientes' => route('staff.mapa-tecnicos.clientes'),
+            'urlClientesCancelados' => route('staff.mapa-tecnicos.clientes-cancelados'),
             'urlPedidos' => route('staff.mapa-tecnicos.pedidos'),
             'urlTickets' => route('staff.mapa-tecnicos.tickets'),
             'pollSegundos' => 15,
@@ -210,6 +211,81 @@ class StaffMapaController extends Controller
                 'nodo' => $nodoInfo['nodo'],
                 'zona' => $nodoInfo['zona'],
                 'plan' => $nodoInfo['plan'],
+                'url' => route('clientes.detalle', $cliente->cliente_id),
+            ];
+        }
+
+        return response()->json(['success' => true, 'data' => $puntos]);
+    }
+
+    public function clientesCancelados(): JsonResponse
+    {
+        try {
+            return $this->clientesCanceladosPayload();
+        } catch (Throwable $e) {
+            Log::error('mapa-tecnicos.clientes-cancelados', ['error' => $e->getMessage()]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'No se pudieron cargar los clientes cancelados en el mapa.',
+            ], 500);
+        }
+    }
+
+    /**
+     * Clientes sin servicio vigente y con al menos un servicio cancelado.
+     */
+    private function clientesCanceladosPayload(): JsonResponse
+    {
+        $clientes = Cliente::query()
+            ->whereHas('servicios', fn ($q) => $q->where('estado', Servicio::ESTADO_CANCELADO))
+            ->whereDoesntHave('servicios', fn ($q) => $q->where('estado', '!=', Servicio::ESTADO_CANCELADO))
+            ->with([
+                'pedidos' => fn ($q) => $q->latest('pedido_id')->limit(1)
+                    ->select(['pedido_id', 'cliente_id', 'maps_gps', 'lat', 'lon']),
+                'servicios' => fn ($q) => $q->where('estado', Servicio::ESTADO_CANCELADO)
+                    ->with([
+                        'plan:plan_id,nombre',
+                        'pool.router.nodo:nodo_id,descripcion,ciudad',
+                        'cajaNapPuertoActivo.cajaNap:caja_nap_id,nodo_id,descripcion',
+                        'cajaNapPuertoActivo.cajaNap.nodo:nodo_id,descripcion,ciudad',
+                    ])
+                    ->orderByDesc('servicio_id'),
+            ])
+            ->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->whereNotNull('url_ubicacion')->where('url_ubicacion', '!=', '');
+                })->orWhereHas('pedidos', function ($p) {
+                    $p->where(function ($p2) {
+                        $p2->whereNotNull('lat')->whereNotNull('lon')
+                            ->orWhere(fn ($p3) => $p3->whereNotNull('maps_gps')->where('maps_gps', '!=', ''));
+                    });
+                });
+            })
+            ->select(['cliente_id', 'nombre', 'apellido', 'url_ubicacion', 'direccion', 'cedula'])
+            ->limit(2500)
+            ->get();
+
+        $puntos = [];
+        foreach ($clientes as $cliente) {
+            $coords = $this->coordsCliente($cliente);
+            if ($coords['lat'] === null || $coords['lng'] === null) {
+                continue;
+            }
+            $nombre = trim(implode(' ', array_filter([$cliente->nombre, $cliente->apellido])));
+            $nodoInfo = $this->nodoReferenciaCliente($cliente);
+            $puntos[] = [
+                'id' => (int) $cliente->cliente_id,
+                'nombre' => $nombre !== '' ? $nombre : 'Cliente #'.$cliente->cliente_id,
+                'documento' => trim((string) ($cliente->cedula ?? '')),
+                'lat' => $coords['lat'],
+                'lng' => $coords['lng'],
+                'direccion' => trim((string) ($cliente->direccion ?? '')),
+                'nodo_id' => $nodoInfo['nodo_id'],
+                'nodo' => $nodoInfo['nodo'],
+                'zona' => $nodoInfo['zona'],
+                'plan' => $nodoInfo['plan'],
+                'estado' => 'Cancelado',
                 'url' => route('clientes.detalle', $cliente->cliente_id),
             ];
         }

@@ -15,6 +15,11 @@
           Clientes ({{ clientes.length }})
         </label>
         <label class="inline-flex items-center gap-1.5 rounded-lg bg-white/95 dark:bg-gray-900/95 px-3 py-1.5 text-xs shadow border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 cursor-pointer">
+          <input v-model="capaCancelados" type="checkbox" class="rounded border-gray-300" />
+          <span class="w-2.5 h-2.5 rounded-full bg-gray-500"></span>
+          Cancelados ({{ cancelados.length }})
+        </label>
+        <label class="inline-flex items-center gap-1.5 rounded-lg bg-white/95 dark:bg-gray-900/95 px-3 py-1.5 text-xs shadow border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 cursor-pointer">
           <input v-model="capaPedidos" type="checkbox" class="rounded border-gray-300" />
           <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
           Pedidos ({{ pedidos.length }})
@@ -162,6 +167,7 @@ const props = defineProps({
   urlRecorridos: { type: String, default: '' },
   urlAjusteRecorrido: { type: String, default: '' },
   urlClientes: { type: String, default: '' },
+  urlClientesCancelados: { type: String, default: '' },
   urlPedidos: { type: String, default: '' },
   urlTickets: { type: String, default: '' },
   pollSegundos: { type: Number, default: 15 },
@@ -174,10 +180,12 @@ const loading = ref(true);
 const error = ref('');
 const tecnicos = ref([]);
 const clientes = ref([]);
+const cancelados = ref([]);
 const pedidos = ref([]);
 const tickets = ref([]);
 const capaTecnicos = ref(true);
 const capaClientes = ref(false);
+const capaCancelados = ref(false);
 const capaPedidos = ref(false);
 const capaTickets = ref(false);
 const capaRecorrido = ref(false);
@@ -217,12 +225,14 @@ let map = null;
 let googleRef = null;
 let markersTecnicos = new Map();
 let markersClientes = [];
+let markersCancelados = [];
 let markersPedidos = [];
 let markersTickets = [];
 let infoWindow = null;
 let pollTimer = null;
 let fittedOnce = false;
 let clientesCargados = false;
+let canceladosCargados = false;
 let pedidosCargados = false;
 let ticketsCargados = false;
 let recorridoPorId = {};
@@ -470,6 +480,25 @@ function syncClientesMarkers() {
   });
 }
 
+function syncCanceladosMarkers() {
+  clearMarkers(markersCancelados);
+  if (!capaCancelados.value || !map || !googleRef) return;
+  cancelados.value.forEach((item) => {
+    const marker = new googleRef.maps.Marker({
+      map,
+      position: { lat: Number(item.lat), lng: Number(item.lng) },
+      title: item.nombre,
+      icon: pinIcon(googleRef, '#6b7280', 'X'),
+      zIndex: 9,
+    });
+    marker.addListener('click', () => {
+      infoWindow.setContent(popupPunto(item, 'cliente'));
+      infoWindow.open({ map, anchor: marker });
+    });
+    markersCancelados.push(marker);
+  });
+}
+
 function syncPedidosMarkers() {
   clearMarkers(markersPedidos);
   if (!capaPedidos.value || !map || !googleRef) return;
@@ -614,6 +643,13 @@ async function ensureClientes() {
   clientes.value = await fetchJson(props.urlClientes);
   clientesCargados = true;
   syncClientesMarkers();
+}
+
+async function ensureCancelados() {
+  if (canceladosCargados || !props.urlClientesCancelados) return;
+  cancelados.value = await fetchJson(props.urlClientesCancelados);
+  canceladosCargados = true;
+  syncCanceladosMarkers();
 }
 
 async function ensurePedidos() {
@@ -1434,6 +1470,18 @@ watch(capaClientes, async (on) => {
   }
   syncClientesMarkers();
 });
+watch(capaCancelados, async (on) => {
+  if (on) {
+    try {
+      await ensureCancelados();
+    } catch (e) {
+      error.value = e.message || 'No se pudieron cargar clientes cancelados.';
+      capaCancelados.value = false;
+      return;
+    }
+  }
+  syncCanceladosMarkers();
+});
 watch(capaPedidos, async (on) => {
   if (on) {
     try {
@@ -1519,6 +1567,7 @@ onBeforeUnmount(() => {
   limpiarEdicion();
   clearRecorridoFiguras();
   clearMarkers(markersClientes);
+  clearMarkers(markersCancelados);
   clearMarkers(markersPedidos);
   clearMarkers(markersTickets);
 });

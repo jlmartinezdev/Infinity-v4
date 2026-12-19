@@ -181,24 +181,26 @@ function isWireless(desc) {
 }
 
 /**
- * Iconos originales de pedido (rack GPON / antena wireless).
+ * Iconos de pedido: fibra GPON (acometida) y antena wireless.
  * size + scaledSize + width/height del SVG alineados para que Google no los aplaste.
  */
 function getMarkerIcon(google, tecnologiaDesc = '') {
   const color = '#6366f1';
-  const w = 36;
-  const h = 36;
+  const w = 40;
+  const h = 40;
   const size = new google.maps.Size(w, h);
-  const anchor = new google.maps.Point(w / 2, h);
+  const anchor = new google.maps.Point(w / 2, h / 2);
 
   if (isGpon(tecnologiaDesc)) {
+    const trazo =
+      `<path d="M3 21c0-6 4-8 8-8h2"/>` +
+      `<rect x="13" y="10" width="5" height="6" rx="1"/>` +
+      `<path d="M18 13h2"/>` +
+      `<path d="M21 9.5l1-1M21 16.5l1 1M22 13h.01"/>`;
     const svg =
       `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 24" fill="none">` +
-      `<rect x="3" y="17" width="7" height="5" rx="0.6" fill="${color}" stroke="#000000" stroke-width="1.5"/>` +
-      `<rect x="8.5" y="2" width="7" height="5" rx="0.6" fill="${color}" stroke="#000000" stroke-width="1.5"/>` +
-      `<rect x="14" y="17" width="7" height="5" rx="0.6" fill="${color}" stroke="#000000" stroke-width="1.5"/>` +
-      `<path d="M6.5 17V13.5C6.5 12.3954 7.39543 11.5 8.5 11.5H15.5C16.6046 11.5 17.5 12.3954 17.5 13.5V17" stroke="#000000" stroke-width="1.5" fill="none"/>` +
-      `<path d="M12 11.5V7" stroke="#000000" stroke-width="1.5" fill="none"/>` +
+      `<g stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${trazo}</g>` +
+      `<g stroke="#4338ca" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${trazo}</g>` +
       `</svg>`;
     return {
       url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
@@ -210,10 +212,17 @@ function getMarkerIcon(google, tecnologiaDesc = '') {
   }
 
   if (isWireless(tecnologiaDesc)) {
-    // viewBox ampliado: el path original supera y=24 y se cortaba/deformaba
+    const trazo =
+      `<path d="M4 9a9 9 0 0 0 11 11z"/>` +
+      `<path d="M9.5 14.5l3.5-3.5"/>` +
+      `<circle cx="13.5" cy="10.5" r="1"/>` +
+      `<path d="M14 3a7 7 0 0 1 7 7"/>` +
+      `<path d="M14 6.5a3.5 3.5 0 0 1 3.5 3.5"/>` +
+      `<path d="M7 20h6"/>`;
     const svg =
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 26" fill="${color}">` +
-      `<path d="M13.68 24.8h-2.28v-11.56c0-0.48-0.36-0.84-0.84-0.84s-0.84 0.36-0.84 0.84v11.56h-2.28c-0.48 0-0.84 0.36-0.84 0.84s0.36 0.84 0.84 0.84h6.24c0.44 0 0.84-0.4 0.84-0.84 0-0.48-0.36-0.84-0.84-0.84zM12.88 16.4c-0.2 0-0.44-0.08-0.6-0.24-0.32-0.32-0.32-0.84 0-1.2 0.48-0.48 0.72-1.08 0.72-1.72s-0.24-1.28-0.72-1.72c-0.32-0.32-0.32-0.84 0-1.2 0.32-0.32 0.84-0.32 1.2 0 0.76 0.76 1.2 1.8 1.2 2.92s-0.44 2.12-1.2 2.92c-0.16 0.16-0.4 0.24-0.6 0.24zM15.2 18.72c-0.2 0-0.44-0.08-0.6-0.24-0.32-0.32-0.32-0.84 0-1.2 1.08-1.08 1.68-2.52 1.68-4.04s-0.6-2.96-1.68-4.08c-0.32-0.32-0.32-0.84 0-1.2 0.32-0.32 0.84-0.32 1.2 0 1.4 1.4 2.16 3.28 2.16 5.24 0 2-0.76 3.84-2.16 5.24-0.16 0.2-0.36 0.28-0.6 0.28zM17.44 20.96c-0.2 0-0.44-0.08-0.6-0.24-0.32-0.32-0.32-0.84 0-1.2 1.68-1.68 2.6-3.92 2.6-6.28s-0.92-4.6-2.6-6.28c-0.32-0.32-0.32-0.84 0-1.2 0.32-0.32 0.84-0.32 1.2 0 2 2 3.08 4.64 3.08 7.48 0 2.8-1.08 5.48-3.08 7.48-0.2 0.16-0.4 0.24-0.6 0.24zM7.64 16.16c-0.76-0.8-1.2-1.8-1.2-2.92s0.44-2.16 1.2-2.92c0.36-0.32 0.88-0.32 1.2 0 0.32 0.36 0.32 0.88 0 1.2-0.48 0.44-0.72 1.08-0.72 1.72s0.24 1.24 0.72 1.72c0.32 0.36 0.32 0.88 0 1.2-0.16 0.16-0.4 0.24-0.6 0.24s-0.44-0.08-0.6-0.24zM5.32 18.44c-1.4-1.4-2.16-3.24-2.16-5.24 0-1.96 0.76-3.84 2.16-5.24 0.36-0.32 0.88-0.32 1.2 0 0.32 0.36 0.32 0.88 0 1.2-1.08 1.12-1.68 2.56-1.68 4.08s0.6 2.96 1.68 4.04c0.32 0.36 0.32 0.88 0 1.2-0.16 0.16-0.4 0.24-0.6 0.24-0.24 0-0.44-0.08-0.6-0.28zM3.08 20.72c-2-2-3.08-4.68-3.08-7.48 0-2.84 1.08-5.48 3.08-7.48 0.36-0.32 0.88-0.32 1.2 0 0.32 0.36 0.32 0.88 0 1.2-1.68 1.68-2.6 3.92-2.6 6.28s0.92 4.6 2.6 6.28c0.32 0.36 0.32 0.88 0 1.2-0.16 0.16-0.4 0.24-0.6 0.24s-0.4-0.08-0.6-0.24z"/>` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 24" fill="none">` +
+      `<g stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${trazo}</g>` +
+      `<g stroke="#4338ca" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${trazo}</g>` +
       `</svg>`;
     return {
       url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),

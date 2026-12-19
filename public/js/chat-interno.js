@@ -945,11 +945,121 @@ if (cfg) {
     detalle.addEventListener('click', clickAtender);
 
     let previewUrl = null;
+    let archivoSuelto = null;
+    let pegadoImagen = 0;
+    prepararCampoTexto(texto);
+
+    function prepararCampoTexto(campo) {
+        if (!campo || campo.tagName === 'TEXTAREA') return;
+        const plano = (raiz) => {
+            let salida = '';
+            const recorrer = (nodo) => {
+                if (nodo.nodeType === Node.TEXT_NODE) {
+                    salida += String(nodo.nodeValue || '').replace(/\u00a0/g, ' ');
+                    return;
+                }
+                if (nodo.nodeType !== Node.ELEMENT_NODE || nodo.tagName === 'IMG') return;
+                if (nodo.tagName === 'BR') {
+                    salida += '\n';
+                    return;
+                }
+                const bloque = nodo !== raiz && /^(DIV|P)$/.test(nodo.tagName);
+                if (bloque && salida && !salida.endsWith('\n')) salida += '\n';
+                nodo.childNodes.forEach(recorrer);
+            };
+            raiz.childNodes.forEach(recorrer);
+            return salida.replace(/\n$/, '');
+        };
+        const marcarVacio = () => {
+            const vacio = plano(campo) === '';
+            campo.classList.toggle('vacio', vacio);
+            if (vacio && campo.childNodes.length) campo.replaceChildren();
+        };
+        const ponerCursor = (pos) => {
+            const objetivo = Math.max(0, Number(pos) || 0);
+            const seleccion = window.getSelection();
+            const rango = document.createRange();
+            let restante = objetivo;
+            let listo = false;
+            const recorrer = (nodo) => {
+                if (listo) return;
+                if (nodo.nodeType === Node.TEXT_NODE) {
+                    const largo = String(nodo.nodeValue || '').length;
+                    if (restante <= largo) {
+                        rango.setStart(nodo, restante);
+                        rango.collapse(true);
+                        listo = true;
+                        return;
+                    }
+                    restante -= largo;
+                    return;
+                }
+                if (nodo.nodeType !== Node.ELEMENT_NODE) return;
+                if (nodo.tagName === 'BR') {
+                    if (restante <= 0) {
+                        rango.setStartBefore(nodo);
+                        rango.collapse(true);
+                        listo = true;
+                        return;
+                    }
+                    restante -= 1;
+                    return;
+                }
+                nodo.childNodes.forEach(recorrer);
+            };
+            campo.childNodes.forEach(recorrer);
+            if (!listo) {
+                rango.selectNodeContents(campo);
+                rango.collapse(false);
+            }
+            seleccion.removeAllRanges();
+            seleccion.addRange(rango);
+        };
+        const cursor = () => {
+            const seleccion = window.getSelection();
+            if (!seleccion || !seleccion.rangeCount || !campo.contains(seleccion.anchorNode)) return plano(campo).length;
+            const rango = seleccion.getRangeAt(0).cloneRange();
+            rango.selectNodeContents(campo);
+            rango.setEnd(seleccion.getRangeAt(0).endContainer, seleccion.getRangeAt(0).endOffset);
+            const caja = document.createElement('div');
+            caja.appendChild(rango.cloneContents());
+            return plano(caja).length;
+        };
+        Object.defineProperty(campo, 'value', {
+            configurable: true,
+            get() { return plano(campo); },
+            set(valor) {
+                const limpio = String(valor || '').slice(0, 4000);
+                campo.replaceChildren();
+                limpio.split('\n').forEach((parte, indice) => {
+                    if (indice) campo.appendChild(document.createElement('br'));
+                    if (parte) campo.appendChild(document.createTextNode(parte));
+                });
+                marcarVacio();
+            },
+        });
+        Object.defineProperty(campo, 'selectionStart', {
+            configurable: true,
+            get() { return cursor(); },
+        });
+        campo.setSelectionRange = (inicio) => ponerCursor(inicio);
+        campo.addEventListener('input', () => {
+            if (campo.value.length > 4000) {
+                const pos = Math.min(cursor(), 4000);
+                campo.value = campo.value.slice(0, 4000);
+                ponerCursor(pos);
+            }
+            marcarVacio();
+        });
+        marcarVacio();
+    }
+
     function extensionImagen(tipo) {
-        if (tipo === 'image/jpeg' || tipo === 'image/jpg') return 'jpg';
-        if (tipo === 'image/png') return 'png';
-        if (tipo === 'image/gif') return 'gif';
-        if (tipo === 'image/webp') return 'webp';
+        const mime = String(tipo || '').toLowerCase();
+        if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpg';
+        if (mime === 'image/png') return 'png';
+        if (mime === 'image/gif') return 'gif';
+        if (mime === 'image/webp') return 'webp';
         return '';
     }
     function mostrarArchivo() {
@@ -958,7 +1068,7 @@ if (cfg) {
             previewUrl = null;
         }
         archivoNombre.replaceChildren();
-        const file = archivo.files && archivo.files[0];
+        const file = (archivo.files && archivo.files[0]) || archivoSuelto;
         archivoNombre.classList.toggle('hidden', !file);
         if (!file) return;
         if ((file.type || '').indexOf('image/') === 0) {
@@ -977,20 +1087,30 @@ if (cfg) {
         quitar.textContent = 'Quitar';
         quitar.addEventListener('click', () => {
             archivo.value = '';
+            archivoSuelto = null;
             mostrarArchivo();
         });
         archivoNombre.append(nombre, quitar);
     }
     function ponerArchivo(file) {
-        if (typeof DataTransfer !== 'function') return false;
-        const lista = new DataTransfer();
-        lista.items.add(file);
-        archivo.files = lista.files;
+        archivoSuelto = file;
+        if (typeof DataTransfer === 'function') {
+            try {
+                const lista = new DataTransfer();
+                lista.items.add(file);
+                archivo.files = lista.files;
+            } catch (e) {
+                archivo.value = '';
+            }
+        }
         archivo.accept = aceptaArchivo;
         mostrarArchivo();
         return true;
     }
-    archivo.addEventListener('change', mostrarArchivo);
+    archivo.addEventListener('change', () => {
+        archivoSuelto = null;
+        mostrarArchivo();
+    });
 
     btnArchivo.addEventListener('click', () => {
         archivo.accept = aceptaArchivo;
@@ -1061,35 +1181,128 @@ if (cfg) {
         cerrarMenciones();
     });
 
-    composer.addEventListener('paste', (evento) => {
-        const datos = evento.clipboardData;
-        if (!datos) return;
+    function imagenDePortapapeles(datos) {
+        if (!datos) return null;
         const items = datos.items ? Array.from(datos.items) : [];
-        let clip = null;
-        items.forEach((item) => {
-            if (clip || item.kind !== 'file' || (item.type || '').indexOf('image/') !== 0) return;
-            clip = item.getAsFile();
-        });
-        if (!clip && datos.files && datos.files.length) {
-            clip = Array.from(datos.files).find((file) => (file.type || '').indexOf('image/') === 0) || null;
+        for (const item of items) {
+            if (item.kind !== 'file') continue;
+            const tipo = String(item.type || '').toLowerCase();
+            if (tipo.indexOf('image/') === 0 || tipo === '') {
+                const file = item.getAsFile();
+                if (file && (tipo.indexOf('image/') === 0 || /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(file.name || ''))) return file;
+            }
         }
-        if (!clip) return;
-        evento.preventDefault();
-        const ext = extensionImagen(clip.type);
-        if (!ext) {
+        if (datos.files && datos.files.length) {
+            return Array.from(datos.files).find((file) => String(file.type || '').toLowerCase().indexOf('image/') === 0) || null;
+        }
+        return null;
+    }
+
+    function leerImagenClipboard() {
+        if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') return Promise.resolve(null);
+        return navigator.clipboard.read().then(async (items) => {
+            for (const item of items) {
+                const tipo = (item.types || []).find((t) => String(t).toLowerCase().indexOf('image/') === 0);
+                if (!tipo) continue;
+                const blob = await item.getType(tipo);
+                return new File([blob], 'imagen', { type: tipo });
+            }
+            return null;
+        }).catch(() => null);
+    }
+
+    async function imagenDesdeNodo(img) {
+        const src = img.currentSrc || img.getAttribute('src') || '';
+        if (src) {
+            try {
+                const blob = await fetch(src).then((res) => res.blob());
+                if (blob && blob.size) return new File([blob], 'imagen', { type: blob.type || 'image/png' });
+            } catch (e) {}
+        }
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
+            if (!canvas.width || !canvas.height) return null;
+            canvas.getContext('2d').drawImage(img, 0, 0);
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            return blob ? new File([blob], 'imagen.png', { type: 'image/png' }) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async function tomarImagenInsertada() {
+        const imgs = Array.from(texto.querySelectorAll('img'));
+        if (!imgs.length) return null;
+        const file = await imagenDesdeNodo(imgs[0]);
+        imgs.forEach((img) => img.remove());
+        if (!texto.value) texto.classList.add('vacio');
+        return file;
+    }
+
+    async function normalizarImagenPegada(file) {
+        const tipo = String(file.type || '').toLowerCase();
+        if (extensionImagen(tipo)) return file;
+        try {
+            const bitmap = await createImageBitmap(file);
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            canvas.getContext('2d').drawImage(bitmap, 0, 0);
+            if (bitmap.close) bitmap.close();
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+            return blob ? new File([blob], 'imagen.jpg', { type: 'image/jpeg' }) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async function recibirImagenPegada(clip) {
+        const listo = await normalizarImagenPegada(clip);
+        const ext = listo ? extensionImagen(listo.type) : '';
+        if (!listo || !ext) {
             errorBox.textContent = 'Esa imagen no se puede enviar. Usá PNG, JPG, GIF o WebP.';
             errorBox.classList.remove('hidden');
             return;
         }
         const tipo = ext === 'jpg' ? 'image/jpeg' : 'image/' + ext;
-        const nombre = clip.name && /\.(png|jpe?g|gif|webp)$/i.test(clip.name) ? clip.name : 'imagen.' + ext;
-        const file = new File([clip], nombre, { type: clip.type || tipo });
-        if (!ponerArchivo(file)) {
-            errorBox.textContent = 'Este navegador no deja pegar la imagen. Adjuntala con el botón.';
-            errorBox.classList.remove('hidden');
+        const nombre = listo.name && /\.(png|jpe?g|gif|webp)$/i.test(listo.name) ? listo.name : 'imagen.' + ext;
+        ponerArchivo(new File([listo], nombre, { type: listo.type || tipo }));
+        errorBox.classList.add('hidden');
+    }
+
+    texto.addEventListener('paste', (evento) => {
+        const datos = evento.clipboardData;
+        const clip = imagenDePortapapeles(datos);
+        if (clip) {
+            evento.preventDefault();
+            recibirImagenPegada(clip);
             return;
         }
-        errorBox.classList.add('hidden');
+        const html = datos ? datos.getData('text/html') : '';
+        const dataUrl = html ? html.match(/<img[^>]+src=["'](data:image\/[^"']+)["']/i) : null;
+        if (dataUrl) {
+            evento.preventDefault();
+            fetch(dataUrl[1]).then((res) => res.blob()).then((blob) => {
+                recibirImagenPegada(new File([blob], 'imagen', { type: blob.type || 'image/png' }));
+            }).catch(() => {});
+            return;
+        }
+        const textoPegado = datos ? String(datos.getData('text/plain') || '') : '';
+        if (textoPegado.trim()) return;
+        const marca = ++pegadoImagen;
+        const lectura = leerImagenClipboard();
+        setTimeout(async () => {
+            if (marca !== pegadoImagen) return;
+            const insertada = await tomarImagenInsertada();
+            if (insertada) {
+                recibirImagenPegada(insertada);
+                return;
+            }
+            const delPortapapeles = await lectura;
+            if (delPortapapeles && marca === pegadoImagen) recibirImagenPegada(delPortapapeles);
+        }, 40);
     });
 
     texto.addEventListener('keydown', (evento) => {
@@ -1169,7 +1382,7 @@ if (cfg) {
         evento.preventDefault();
         if (!actual || enviando) return;
         const cuerpo = texto.value;
-        const archivoEnviado = archivo.files && archivo.files[0];
+        const archivoEnviado = (archivo.files && archivo.files[0]) || archivoSuelto;
         if (!cuerpo.trim() && !archivoEnviado) return;
         enviando = true;
         const este = ++envio;
@@ -1183,6 +1396,7 @@ if (cfg) {
         }
         texto.value = '';
         archivo.value = '';
+        archivoSuelto = null;
         mostrarArchivo();
         accion.checked = false;
         pintarAsignados();

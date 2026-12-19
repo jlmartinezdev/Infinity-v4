@@ -12,6 +12,7 @@ if (el) {
     urlRecorridos: cfg.urlRecorridos || '',
     urlAjusteRecorrido: cfg.urlAjusteRecorrido || '',
     urlClientes: cfg.urlClientes || '',
+    urlClientesCancelados: cfg.urlClientesCancelados || '',
     urlPedidos: cfg.urlPedidos || '',
     urlTickets: cfg.urlTickets || '',
     pollSegundos: Number(cfg.pollSegundos) || 15,

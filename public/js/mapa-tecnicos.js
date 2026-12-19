@@ -21258,6 +21258,10 @@ var OFFLINE_MS = 5 * 60 * 1000;
       type: String,
       default: ''
     },
+    urlClientesCancelados: {
+      type: String,
+      default: ''
+    },
     urlPedidos: {
       type: String,
       default: ''
@@ -21294,10 +21298,12 @@ var OFFLINE_MS = 5 * 60 * 1000;
     var error = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)('');
     var tecnicos = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)([]);
     var clientes = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)([]);
+    var cancelados = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)([]);
     var pedidos = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)([]);
     var tickets = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)([]);
     var capaTecnicos = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(true);
     var capaClientes = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(false);
+    var capaCancelados = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(false);
     var capaPedidos = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(false);
     var capaTickets = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(false);
     var capaRecorrido = (0,vue__WEBPACK_IMPORTED_MODULE_0__.ref)(false);
@@ -21330,12 +21336,14 @@ var OFFLINE_MS = 5 * 60 * 1000;
     var googleRef = null;
     var markersTecnicos = new Map();
     var markersClientes = [];
+    var markersCancelados = [];
     var markersPedidos = [];
     var markersTickets = [];
     var infoWindow = null;
     var pollTimer = null;
     var fittedOnce = false;
     var clientesCargados = false;
+    var canceladosCargados = false;
     var pedidosCargados = false;
     var ticketsCargados = false;
     var recorridoPorId = {};
@@ -21558,6 +21566,30 @@ var OFFLINE_MS = 5 * 60 * 1000;
           });
         });
         markersClientes.push(marker);
+      });
+    }
+    function syncCanceladosMarkers() {
+      clearMarkers(markersCancelados);
+      if (!capaCancelados.value || !map || !googleRef) return;
+      cancelados.value.forEach(function (item) {
+        var marker = new googleRef.maps.Marker({
+          map: map,
+          position: {
+            lat: Number(item.lat),
+            lng: Number(item.lng)
+          },
+          title: item.nombre,
+          icon: pinIcon(googleRef, '#6b7280', 'X'),
+          zIndex: 9
+        });
+        marker.addListener('click', function () {
+          infoWindow.setContent(popupPunto(item, 'cliente'));
+          infoWindow.open({
+            map: map,
+            anchor: marker
+          });
+        });
+        markersCancelados.push(marker);
       });
     }
     function syncPedidosMarkers() {
@@ -21823,6 +21855,33 @@ var OFFLINE_MS = 5 * 60 * 1000;
         }, _callee9);
       }));
       return _ensureClientes.apply(this, arguments);
+    }
+    function ensureCancelados() {
+      return _ensureCancelados.apply(this, arguments);
+    }
+    function _ensureCancelados() {
+      _ensureCancelados = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _calleeCancelados() {
+        return _regenerator().w(function (_contextCancelados) {
+          while (1) switch (_contextCancelados.n) {
+            case 0:
+              if (!(canceladosCargados || !props.urlClientesCancelados)) {
+                _contextCancelados.n = 1;
+                break;
+              }
+              return _contextCancelados.a(2);
+            case 1:
+              _contextCancelados.n = 2;
+              return fetchJson(props.urlClientesCancelados);
+            case 2:
+              cancelados.value = _contextCancelados.v;
+              canceladosCargados = true;
+              syncCanceladosMarkers();
+            case 3:
+              return _contextCancelados.a(2);
+          }
+        }, _calleeCancelados);
+      }));
+      return _ensureCancelados.apply(this, arguments);
     }
     function ensurePedidos() {
       return _ensurePedidos.apply(this, arguments);
@@ -23196,6 +23255,39 @@ var OFFLINE_MS = 5 * 60 * 1000;
         return _ref9.apply(this, arguments);
       };
     }());
+    (0,vue__WEBPACK_IMPORTED_MODULE_0__.watch)(capaCancelados, /*#__PURE__*/function () {
+      var _refCancelados = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _calleeCanceladosWatch(on) {
+        var _tCancelados;
+        return _regenerator().w(function (_contextCanceladosWatch) {
+          while (1) switch (_contextCanceladosWatch.p = _contextCanceladosWatch.n) {
+            case 0:
+              if (!on) {
+                _contextCanceladosWatch.n = 4;
+                break;
+              }
+              _contextCanceladosWatch.p = 1;
+              _contextCanceladosWatch.n = 2;
+              return ensureCancelados();
+            case 2:
+              _contextCanceladosWatch.n = 4;
+              break;
+            case 3:
+              _contextCanceladosWatch.p = 3;
+              _tCancelados = _contextCanceladosWatch.v;
+              error.value = _tCancelados.message || 'No se pudieron cargar clientes cancelados.';
+              capaCancelados.value = false;
+              return _contextCanceladosWatch.a(2);
+            case 4:
+              syncCanceladosMarkers();
+            case 5:
+              return _contextCanceladosWatch.a(2);
+          }
+        }, _calleeCanceladosWatch, null, [[1, 3]]);
+      }));
+      return function (_xCancelados) {
+        return _refCancelados.apply(this, arguments);
+      };
+    }());
     (0,vue__WEBPACK_IMPORTED_MODULE_0__.watch)(capaPedidos, /*#__PURE__*/function () {
       var _ref0 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2(on) {
         var _t2;
@@ -23396,6 +23488,7 @@ var OFFLINE_MS = 5 * 60 * 1000;
       limpiarEdicion();
       clearRecorridoFiguras();
       clearMarkers(markersClientes);
+      clearMarkers(markersCancelados);
       clearMarkers(markersPedidos);
       clearMarkers(markersTickets);
     });
@@ -23407,10 +23500,12 @@ var OFFLINE_MS = 5 * 60 * 1000;
       error: error,
       tecnicos: tecnicos,
       clientes: clientes,
+      cancelados: cancelados,
       pedidos: pedidos,
       tickets: tickets,
       capaTecnicos: capaTecnicos,
       capaClientes: capaClientes,
+      capaCancelados: capaCancelados,
       capaPedidos: capaPedidos,
       capaTickets: capaTickets,
       capaRecorrido: capaRecorrido,
@@ -23621,12 +23716,14 @@ var OFFLINE_MS = 5 * 60 * 1000;
       clearMarkers: clearMarkers,
       syncTecnicosVisibility: syncTecnicosVisibility,
       syncClientesMarkers: syncClientesMarkers,
+      syncCanceladosMarkers: syncCanceladosMarkers,
       syncPedidosMarkers: syncPedidosMarkers,
       syncTicketsMarkers: syncTicketsMarkers,
       upsertTecnicos: upsertTecnicos,
       fetchJson: fetchJson,
       fetchUbicaciones: fetchUbicaciones,
       ensureClientes: ensureClientes,
+      ensureCancelados: ensureCancelados,
       ensurePedidos: ensurePedidos,
       ensureTickets: ensureTickets,
       cancelarAnimacionRuta: cancelarAnimacionRuta,
@@ -23844,7 +23941,17 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     class: "rounded border-gray-300"
   }, null, 512 /* NEED_PATCH */), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelCheckbox, $setup.capaClientes]]), _cache[9] || (_cache[9] = (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     class: "w-2.5 h-2.5 rounded-full bg-violet-600"
-  }, null, -1 /* CACHED */)), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Clientes (" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($setup.clientes.length) + ") ", 1 /* TEXT */)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_7, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }, null, -1 /* CACHED */)), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Clientes (" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($setup.clientes.length) + ") ", 1 /* TEXT */)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
+    class: "inline-flex items-center gap-1.5 rounded-lg bg-white/95 dark:bg-gray-900/95 px-3 py-1.5 text-xs shadow border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 cursor-pointer"
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+    "onUpdate:modelValue": function ($event) {
+      return $setup.capaCancelados = $event;
+    },
+    type: "checkbox",
+    class: "rounded border-gray-300"
+  }, null, 512 /* NEED_PATCH */), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelCheckbox, $setup.capaCancelados]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
+    class: "w-2.5 h-2.5 rounded-full bg-gray-500"
+  }), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Cancelados (" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($setup.cancelados.length) + ") ", 1 /* TEXT */)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_7, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     "onUpdate:modelValue": _cache[2] || (_cache[2] = function ($event) {
       return $setup.capaPedidos = $event;
     }),
@@ -24070,6 +24177,7 @@ if (el) {
     urlRecorridos: cfg.urlRecorridos || '',
     urlAjusteRecorrido: cfg.urlAjusteRecorrido || '',
     urlClientes: cfg.urlClientes || '',
+    urlClientesCancelados: cfg.urlClientesCancelados || '',
     urlPedidos: cfg.urlPedidos || '',
     urlTickets: cfg.urlTickets || '',
     pollSegundos: Number(cfg.pollSegundos) || 15,

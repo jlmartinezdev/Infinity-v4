@@ -243,6 +243,7 @@ Route::middleware(['auth', 'flota.staff'])->group(function () {
     Route::post('/staff/mapa-tecnicos/recorridos/ajuste', [StaffMapaController::class, 'guardarAjuste'])->name('staff.mapa-tecnicos.recorridos.ajuste');
     Route::delete('/staff/mapa-tecnicos/recorridos/ajuste', [StaffMapaController::class, 'borrarAjuste'])->name('staff.mapa-tecnicos.recorridos.ajuste.borrar');
     Route::get('/staff/mapa-tecnicos/clientes', [StaffMapaController::class, 'clientes'])->name('staff.mapa-tecnicos.clientes');
+    Route::get('/staff/mapa-tecnicos/clientes-cancelados', [StaffMapaController::class, 'clientesCancelados'])->name('staff.mapa-tecnicos.clientes-cancelados');
     Route::get('/staff/mapa-tecnicos/pedidos', [StaffMapaController::class, 'pedidos'])->name('staff.mapa-tecnicos.pedidos');
     Route::get('/staff/mapa-tecnicos/tickets', [StaffMapaController::class, 'tickets'])->name('staff.mapa-tecnicos.tickets');
 });
@@ -1042,6 +1043,7 @@ Route::middleware(['auth', 'permiso:usuarios.ver'])->group(function () {
     Route::post('/usuarios/{usuario}/permisos', [UsuarioController::class, 'updatePermisos'])->name('usuarios.update-permisos')->middleware('permiso:usuarios.permisos');
     Route::post('/usuarios/permisos-clientes', [UsuarioController::class, 'updatePermisosClientes'])->name('usuarios.update-permisos-clientes')->middleware('permiso:usuarios.permisos');
     Route::post('/usuarios/{usuario}/aprobar', [UsuarioController::class, 'aprobar'])->name('usuarios.aprobar');
+    Route::post('/usuarios/{usuario}/recuperar-clave', [UsuarioController::class, 'recuperarClave'])->name('usuarios.recuperar-clave')->middleware('permiso:usuarios.editar');
 
     Route::get('/liquidacion', [LiquidacionSueldoController::class, 'create'])->name('liquidacion.create');
     Route::post('/liquidacion/pdf', [LiquidacionSueldoController::class, 'pdf'])->name('liquidacion.pdf');

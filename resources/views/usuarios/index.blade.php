@@ -49,6 +49,13 @@
         </nav>
     </div>
 
+    @if(session('clave_portal'))
+        <div class="mb-4 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 px-4 py-4 dark:border-blue-800 dark:from-blue-950/40 dark:to-indigo-950/30">
+            <p class="text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">Clave generada (una sola vez)</p>
+            <p class="mt-1 font-mono text-2xl font-bold tracking-[0.2em] text-blue-800 dark:text-blue-200">{{ session('clave_portal') }}</p>
+        </div>
+    @endif
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         {{-- Lista --}}
         <div class="flex flex-col">
@@ -85,6 +92,17 @@
                                     </span>
                                 </div>
                                 <div class="flex items-center gap-1 ml-2">
+                                    <form action="{{ route('usuarios.recuperar-clave', $usuario->usuario_id) }}" method="POST" class="inline js-swal-recuperar-clave"
+                                          data-swal-title="¿Recuperar contraseña?"
+                                          data-swal-text="Se generará una contraseña nueva y se enviará por WhatsApp. La contraseña actual dejará de funcionar."
+                                          data-swal-confirm="Sí, enviar por WhatsApp">
+                                        @csrf
+                                        <input type="hidden" name="buscar" value="{{ request('buscar') }}">
+                                        <input type="hidden" name="estado" value="{{ request('estado') }}">
+                                        <button type="submit" class="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded" title="Recuperar contraseña por WhatsApp">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+                                        </button>
+                                    </form>
                                     <button type="button"
                                             onclick="event.preventDefault(); abrirModalEditar({{ $usuario->usuario_id }}, event); return false;"
                                             class="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
@@ -253,6 +271,42 @@
 <div id="usuario-management-app"></div>
 
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" crossorigin="anonymous"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('form.js-swal-recuperar-clave').forEach(function (form) {
+            form.addEventListener('submit', function (e) {
+                if (form.dataset.swalOk === '1') return;
+                e.preventDefault();
+                var enviar = function () {
+                    form.dataset.swalOk = '1';
+                    form.submit();
+                };
+                if (typeof Swal === 'undefined') {
+                    if (window.confirm(form.dataset.swalText || '¿Confirmar?')) enviar();
+                    return;
+                }
+                var oscuro = document.documentElement.classList.contains('dark');
+                Swal.fire({
+                    icon: 'warning',
+                    title: form.dataset.swalTitle || '¿Recuperar contraseña?',
+                    text: form.dataset.swalText || '',
+                    showCancelButton: true,
+                    confirmButtonColor: '#059669',
+                    cancelButtonColor: '#6b7280',
+                    confirmButtonText: form.dataset.swalConfirm || 'Sí, enviar por WhatsApp',
+                    cancelButtonText: 'Cancelar',
+                    reverseButtons: true,
+                    focusCancel: true,
+                    background: oscuro ? '#1f2937' : undefined,
+                    color: oscuro ? '#f3f4f6' : undefined
+                }).then(function (result) {
+                    if (result.isConfirmed) enviar();
+                });
+            });
+        });
+    });
+</script>
 <script>
     window.__USUARIO_MANAGEMENT_CONFIG__ = {!! json_encode([
         'csrfToken' => csrf_token(),

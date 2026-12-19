@@ -26,6 +26,7 @@
         'urlRecorridos' => $urlRecorridos ?? '',
         'urlAjusteRecorrido' => $urlAjusteRecorrido ?? '',
         'urlClientes' => $urlClientes ?? '',
+        'urlClientesCancelados' => $urlClientesCancelados ?? '',
         'urlPedidos' => $urlPedidos ?? '',
         'urlTickets' => $urlTickets ?? '',
         'pollSegundos' => (int) ($pollSegundos ?? 15),

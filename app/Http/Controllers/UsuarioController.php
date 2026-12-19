@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SolicitudAcceso;
 use App\Models\User;
 use App\Models\Rol;
+use App\Models\WhatsappMensaje;
 use App\Services\ClientePortalUserService;
+use App\Services\WhatsApp\WhatsAppService;
 use App\Support\PermisosCatalogo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -232,6 +235,84 @@ class UsuarioController extends Controller
 
         return redirect()->route('usuarios.index', ['tipo' => $tipo, 'usuario_id' => $user->usuario_id])
             ->with('success', 'Usuario actualizado correctamente.');
+    }
+
+    /**
+     * Genera una clave nueva del portal y la envía por WhatsApp.
+     * La clave anterior queda invalidada: el hash no permite recuperarla.
+     */
+    public function recuperarClave(Request $request, $usuario, ClientePortalUserService $portal, WhatsAppService $whatsapp)
+    {
+        $user = User::with('cliente')->findOrFail($usuario);
+        $volver = route('usuarios.index', array_filter([
+            'tipo' => self::TIPO_CLIENTES,
+            'buscar' => $request->input('buscar'),
+            'estado' => $request->input('estado'),
+        ], fn ($valor) => filled($valor)));
+
+        if (! $user->esClientePortal() || ! $user->cliente) {
+            return redirect()->to($volver)
+                ->with('error', 'Solo se puede recuperar la clave de un usuario de la app.');
+        }
+
+        $telefono = $this->telefonoWhatsappPortal($user);
+        if ($telefono === '' || ! $whatsapp->normalizePhone($telefono)) {
+            return redirect()->to($volver)
+                ->with('error', 'El cliente no tiene un teléfono válido para enviar la contraseña por WhatsApp.');
+        }
+
+        if (! $whatsapp->isConfigured()) {
+            return redirect()->to($volver)
+                ->with('error', 'WhatsApp no está configurado. La contraseña no se cambió.');
+        }
+
+        $clave = $portal->generarClavePlus();
+        $user->contrasena = Hash::make($clave);
+        $user->save();
+
+        $user->cliente->debe_cambiar_clave_app = true;
+        $user->cliente->save();
+
+        $nombre = trim((string) ($user->cliente->nombre ?? '')) ?: 'cliente';
+        $texto = "Hola {$nombre}. Te enviamos una nueva contraseña temporal para el Portal Interplus: *{$clave}*. Por favor, cámbiala al iniciar sesión.";
+
+        try {
+            $mensaje = $whatsapp->sendText($telefono, $texto, [
+                'cliente_id' => $user->cliente_id,
+                'contexto_tipo' => 'acceso_recuperado',
+                'contexto_id' => $user->usuario_id,
+            ]);
+        } catch (\Throwable $e) {
+            return redirect()->to($volver)
+                ->with('error', 'La contraseña se cambió, pero WhatsApp no pudo enviarla. Entregá la clave al cliente.')
+                ->with('clave_portal', $clave);
+        }
+
+        if ($mensaje->estado !== WhatsappMensaje::ESTADO_ENVIADO) {
+            return redirect()->to($volver)
+                ->with('error', 'La contraseña se cambió, pero WhatsApp no la envió. Entregá la clave al cliente.')
+                ->with('clave_portal', $clave);
+        }
+
+        return redirect()->to($volver)
+            ->with('success', 'Nueva contraseña enviada por WhatsApp. La anterior ya no sirve.');
+    }
+
+    private function telefonoWhatsappPortal(User $user): string
+    {
+        foreach ([$user->cliente?->telefono, $user->telefono] as $telefono) {
+            $telefono = trim((string) $telefono);
+            if ($telefono !== '') {
+                return $telefono;
+            }
+        }
+
+        $solicitud = SolicitudAcceso::query()
+            ->where('cliente_id', $user->cliente_id)
+            ->orderByDesc('id')
+            ->first(['whatsapp_from', 'whatsapp']);
+
+        return trim((string) ($solicitud?->whatsapp_from ?: $solicitud?->whatsapp ?? ''));
     }
 
     /**

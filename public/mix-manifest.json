@@ -11,9 +11,9 @@
     "/js/recibo-modo-local.js": "/js/recibo-modo-local.js?id=ab7532743418f527ac77f6c467a8fd57",
     "/js/servicio-form-ips.js": "/js/servicio-form-ips.js?id=839fc5a838a8590cef3dba9a3e97326f",
     "/js/usuario-management.js": "/js/usuario-management.js?id=c259644c9927538941a63f6e01ed5db6",
-    "/js/mapas-pedidos.js": "/js/mapas-pedidos.js?id=mapas-nodo-fibra",
+    "/js/mapas-pedidos.js": "/js/mapas-pedidos.js?id=mapas-antena-plato",
     "/js/mapa-clientes-activos.js": "/js/mapa-clientes-activos.js?id=0a19720d1c71c0f975f57e4bbaf57678",
-    "/js/mapa-tecnicos.js": "/js/mapa-tecnicos.js?id=c22335c4cb3d15401764615a09fb36d6",
+    "/js/mapa-tecnicos.js": "/js/mapa-tecnicos.js?id=cancelados-mapa",
     "/js/mapa-nap.js": "/js/mapa-nap.js?id=caja-fusion-mapa",
     "/js/caja-nap-form-mapa.js": "/js/caja-nap-form-mapa.js?id=1945001e98a5c376e663caf22c5bad93",
     "/js/servicios-index.js": "/js/servicios-index.js?id=10ea2bb238198d6c0a4207d7ace44380",
@@ -32,6 +32,6 @@
     "/js/whatsapp-mensajes.js": "/js/whatsapp-mensajes.js?id=recursos-chat",
     "/js/whatsapp-test-n8n.js": "/js/whatsapp-test-n8n.js?id=3045a31f5319bee428660d81874dc356",
     "/js/chat-echo.js": "/js/chat-echo.js?id=c51b0f4f9fbc113e3fdfe368b1944572",
-    "/js/chat-interno.js": "/js/chat-interno.js?id=08ccb733bd7c318219f4331c1ad3fd9c",
+    "/js/chat-interno.js": "/js/chat-interno.js?id=pegar-imagen-movil",
     "/css/app.css": "/css/app.css?id=f6582b38f8a20ccea603149dd40ee020"
 }
