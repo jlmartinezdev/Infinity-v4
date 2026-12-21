@@ -236,7 +236,7 @@ class SorteoController extends Controller
     {
         $filas = $this->filasExcel($this->sorteo->listado($campana, (string) $request->input('q', ''), (string) $request->input('filtro', ''))['filas']);
         $libro = new XlsxWriter;
-        $hoja = $libro->hoja('Sorteo', ['ID', 'Nombre', 'CI', 'Celular', 'Google', 'Envio', 'Acreditada', 'Nivel', 'Motivo', 'Ticket', 'Extra'], ['i', 's', 's', 's', 's', 's', 's', 's', 's', 's', 's']);
+        $hoja = $libro->hoja('Sorteo', ['ID', 'Nombre', 'CI', 'Celular', 'Google', 'Envio', 'Acreditada', 'Nivel', 'Apto', 'Motivo', 'Ticket', 'Extra'], ['i', 's', 's', 's', 's', 's', 's', 's', 'i', 's', 's', 's']);
         foreach ($filas as $fila) {
             $hoja->agregar([
                 $fila['cliente_id'],
@@ -247,6 +247,7 @@ class SorteoController extends Controller
                 (string) $fila['enviada_at'],
                 $fila['acreditada'] ? 'si' : '',
                 $fila['etiqueta'],
+                $this->aptoEntero($fila['nivel'] ?? ''),
                 $this->motivo($fila['motivo']),
                 $this->numerosTicket($fila),
                 (string) $fila['extra'],
@@ -401,6 +402,15 @@ class SorteoController extends Controller
     private function numerosTicket(array $fila): string
     {
         return implode(' / ', array_filter([(string) ($fila['ticket'] ?? ''), (string) ($fila['app'] ?? '')]));
+    }
+
+    private function aptoEntero(string $nivel): ?int
+    {
+        return match ($nivel) {
+            '100' => 100,
+            '50', 'anticipado' => 50,
+            default => null,
+        };
     }
 
     private function motivo(?string $motivo): string
