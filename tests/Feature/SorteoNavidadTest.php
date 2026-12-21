@@ -523,6 +523,33 @@ class SorteoNavidadTest extends TestCase
         $this->assertSame(0, SorteoTicket::query()->where('estado', 'activo')->count());
     }
 
+    public function test_la_factura_del_mes_siguiente_no_quita_el_apto_despues_del_corte(): void
+    {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        try {
+            [$cliente, $factura] = $this->clienteConFacturaNoviembre();
+            $this->sorteo->evaluarCobro($this->cobro($cliente, $factura, '2026-12-04 10:00:00'));
+            FacturaInterna::withoutEvents(fn () => FacturaInterna::create([
+                'cliente_id' => $cliente->cliente_id,
+                'tipo_factura' => 'servicio',
+                'periodo_desde' => '2026-12-01',
+                'periodo_hasta' => '2026-12-31',
+                'fecha_emision' => '2026-12-01',
+                'fecha_vencimiento' => '2027-01-05',
+                'estado' => 'pendiente',
+                'subtotal' => 100000,
+                'total_impuestos' => 0,
+                'total' => 100000,
+            ]));
+
+            $clase = $this->sorteo->clasificar(SorteoCampana::activa(), $cliente->fresh());
+            $this->assertNotSame('no', $clase['nivel']);
+            $this->assertSame(1, SorteoTicket::query()->where('cliente_id', $cliente->cliente_id)->where('origen', 'pago')->where('estado', 'activo')->count());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_pago_anticipado_sin_factura_cuenta_como_puntual(): void
     {
         $cliente = $this->clienteApp();

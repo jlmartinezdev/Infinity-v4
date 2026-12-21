@@ -1156,7 +1156,7 @@ class SorteoService
      */
     private function participaPorPago(SorteoCampana $campana, int $clienteId, ?int $excluirCobroId, ?Collection $facturasPeriodo = null, ?array $cobertura = null): array
     {
-        if ($this->saldoPendiente($clienteId) > 0.009) {
+        if ($this->saldoPendiente($campana, $clienteId) > 0.009) {
             return ['ok' => false, 'motivo' => 'con_saldo'];
         }
 
@@ -1191,13 +1191,13 @@ class SorteoService
         return ['ok' => false, 'motivo' => 'sin_pago'];
     }
 
-    private function saldoPendiente(int $clienteId): float
+    private function saldoPendiente(SorteoCampana $campana, int $clienteId): float
     {
         if ($this->lote !== null) {
             return (float) ($this->lote['deuda'][$clienteId] ?? 0);
         }
 
-        return $this->deudaPorCliente([$clienteId])[$clienteId] ?? 0.0;
+        return $this->deudaPorCliente($campana, [$clienteId])[$clienteId] ?? 0.0;
     }
 
     private function pagadoHastaElCorte(SorteoCampana $campana, int $facturaId, ?int $excluirCobroId): float
@@ -1253,11 +1253,12 @@ class SorteoService
      * @param  list<int>  $clienteIds
      * @return array<int, float>
      */
-    private function deudaPorCliente(array $clienteIds): array
+    private function deudaPorCliente(SorteoCampana $campana, array $clienteIds): array
     {
         if ($clienteIds === []) {
             return [];
         }
+        $hastaSorteo = $campana->periodo_uso_hasta?->toDateString();
         $facturas = DB::table('factura_internas')
             ->whereIn('cliente_id', $clienteIds)
             ->where('tipo_factura', FacturaInterna::TIPO_SERVICIO)
@@ -1282,6 +1283,10 @@ class SorteoService
         }
         $deuda = [];
         foreach ($facturas as $factura) {
+            $desde = $factura->periodo_desde ? substr((string) $factura->periodo_desde, 0, 10) : null;
+            if ($hastaSorteo && $desde && $desde > $hastaSorteo) {
+                continue;
+            }
             if (! FacturaInterna::deudaMensualVisibleParaCliente(
                 $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
                 $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
@@ -1353,7 +1358,7 @@ class SorteoService
             'fecha_sorteo' => $campana->fecha_sorteo?->format('d/m/Y'),
             'pago_hasta' => $limite->format('d/m/Y H:i'),
             'reglas' => [
-                'Participás si pagaste hasta el '.$limite->format('d/m/Y').' a las '.$limite->format('H:i').' y no tenés saldo pendiente.',
+                'Participás si pagaste hasta el '.$limite->format('d/m/Y').' a las '.$limite->format('H:i').' y no debés meses hasta '.$campana->periodo_uso_hasta?->format('m/Y').'.',
                 'Con la app activa se generan dos cupones. Sin la app, uno.',
                 'Si dejás tu celular, sumamos un cupón más.',
                 'El sorteo es el '.($campana->fecha_sorteo?->format('d/m/Y') ?? 'día anunciado').'.',
@@ -1636,7 +1641,7 @@ class SorteoService
             'excesos' => $excesos,
             'saldos' => $saldos,
             'cobro_en_ventana' => $enVentana,
-            'deuda' => $this->deudaPorCliente($clienteIds),
+            'deuda' => $this->deudaPorCliente($campana, $clienteIds),
             'pago_antes' => $pagoAntes,
             'pago_despues' => $pagoDespues,
         ];
