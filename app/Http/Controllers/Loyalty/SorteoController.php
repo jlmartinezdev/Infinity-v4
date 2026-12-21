@@ -234,7 +234,7 @@ class SorteoController extends Controller
 
     public function excel(Request $request, SorteoCampana $campana)
     {
-        $filas = $this->sorteo->listado($campana, (string) $request->input('q', ''), (string) $request->input('filtro', ''))['filas'];
+        $filas = $this->filasExcel($this->sorteo->listado($campana, (string) $request->input('q', ''), (string) $request->input('filtro', ''))['filas']);
         $libro = new XlsxWriter;
         $hoja = $libro->hoja('Sorteo', ['ID', 'Nombre', 'CI', 'Celular', 'Google', 'Envio', 'Acreditada', 'Nivel', 'Motivo', 'Ticket', 'Extra'], ['i', 's', 's', 's', 's', 's', 's', 's', 's', 's', 's']);
         foreach ($filas as $fila) {
@@ -370,6 +370,29 @@ class SorteoController extends Controller
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * Una fila por cupón, en orden al azar. Con 2 cupones el nombre sale dos veces; con 3, tres.
+     *
+     * @param  list<array<string, mixed>>  $filas
+     * @return list<array<string, mixed>>
+     */
+    private function filasExcel(array $filas): array
+    {
+        $urna = [];
+        foreach ($filas as $fila) {
+            $veces = (int) ($fila['cupones'] ?? 0);
+            for ($i = 0; $i < $veces; $i++) {
+                $urna[] = $fila;
+            }
+        }
+        for ($i = count($urna) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$urna[$i], $urna[$j]] = [$urna[$j], $urna[$i]];
+        }
+
+        return $urna;
     }
 
     /**
