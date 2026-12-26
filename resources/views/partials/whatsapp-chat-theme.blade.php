@@ -91,6 +91,32 @@ html.dark .wa-app, html.dark .wa-ficha, html.dark .wa-chat-menu, html.dark .wa-m
 .wa-app .wa-input { background: var(--wa-input-alt); color: var(--wa-text); }
 .wa-app .wa-input::placeholder { color: var(--wa-muted); }
 .wa-app .wa-composer .wa-input { background: var(--wa-input); }
+@media (max-width: 767px) {
+  .wa-app .wa-composer-bar {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
+    grid-template-areas:
+      "attach input send"
+      "tools tools tools";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 6px;
+  }
+  .wa-app .wa-composer-attach { grid-area: attach; }
+  .wa-app .wa-composer-input { grid-area: input; width: 100%; min-width: 0; }
+  .wa-app .wa-composer-send { grid-area: send; }
+  .wa-app .wa-composer-tools { grid-area: tools; width: auto; }
+}
+@media (min-width: 768px) {
+  .wa-app .wa-composer-bar { display: flex; flex-wrap: nowrap; align-items: flex-end; }
+  .wa-app .wa-composer-attach { order: 1; }
+  .wa-app .wa-composer-tools { order: 2; width: auto; }
+  .wa-app .wa-composer-nota,
+  .wa-app .wa-composer-tools .wa-nota-btn,
+  .wa-app .wa-composer-tools .wa-icon-btn { height: 42px; }
+  .wa-app .wa-composer-input { order: 4; flex: 1 1 0; width: auto; }
+  .wa-app .wa-composer-send { order: 5; }
+}
 .wa-app .wa-buscar { padding-right: 2.5rem; }
 .wa-app .wa-filtro-btn {
   position: absolute;

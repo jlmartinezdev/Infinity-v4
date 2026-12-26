@@ -760,7 +760,7 @@
                 </div>
                 <button type="button" class="wa-icon-btn rounded-full px-2 py-1 text-xs" @click="quitarAdjunto">Quitar</button>
               </div>
-              <div class="flex items-end gap-2">
+              <div class="wa-composer-bar flex flex-wrap items-end gap-x-2 gap-y-1.5">
                 <input
                   ref="fileInput"
                   type="file"
@@ -770,7 +770,7 @@
                 >
                 <button
                   type="button"
-                  class="wa-icon-btn inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+                  class="wa-icon-btn wa-composer-attach order-1 inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full disabled:opacity-40 md:order-1"
                   :disabled="hiloMeta.fuera_ventana || enviando"
                   title="Adjuntar imagen, PDF u otro archivo"
                   @click="abrirSelectorAdjunto"
@@ -779,20 +779,22 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                   </svg>
                 </button>
-                <button
-                  type="button"
-                  class="wa-icon-btn inline-flex h-[42px] shrink-0 items-center rounded-full px-3 text-[12px] font-semibold disabled:opacity-40"
-                  :disabled="hiloMeta.fuera_ventana || enviando"
-                  title="Enviar una foto, un video o un audio guardado"
-                  data-wa-recurso
-                  @click="marcarChatRecurso"
-                >Recurso</button>
-                <button
-                  type="button"
-                  class="wa-nota-btn inline-flex h-[42px] shrink-0 items-center rounded-full px-3 text-[12px] font-semibold"
-                  title="Nota para el equipo. No se envía al cliente."
-                  @click="notaAbierta = !notaAbierta"
-                >Nota</button>
+                <div class="wa-composer-tools order-4 flex w-full items-center gap-2 md:order-2 md:w-auto">
+                  <button
+                    type="button"
+                    class="wa-icon-btn inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[12px] font-semibold disabled:opacity-40 md:h-[42px]"
+                    :disabled="hiloMeta.fuera_ventana || enviando"
+                    title="Enviar una foto, un video o un audio guardado"
+                    data-wa-recurso
+                    @click="marcarChatRecurso"
+                  >Recurso</button>
+                  <button
+                    type="button"
+                    class="wa-nota-btn inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[12px] font-semibold md:h-[42px]"
+                    title="Nota para el equipo. No se envía al cliente."
+                    @click="notaAbierta = !notaAbierta"
+                  >Nota</button>
+                </div>
                 <textarea
                   ref="composerInput"
                   v-model="texto"
@@ -800,7 +802,7 @@
                   maxlength="4000"
                   :placeholder="adjuntoPendiente ? 'Pie de foto / mensaje (opcional)' : 'Escribí un mensaje'"
                   autocomplete="off"
-                  class="wa-input max-h-28 min-h-[42px] flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-[15px] focus:ring-0 disabled:opacity-50"
+                  class="wa-input wa-composer-input order-2 max-h-28 min-h-[42px] min-w-0 flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-[15px] focus:ring-0 disabled:opacity-50 md:order-4"
                   :disabled="hiloMeta.fuera_ventana"
                   :title="hiloMeta.fuera_ventana ? 'Fuera de ventana 24 h: usá una plantilla aprobada' : 'Enter envía · Shift+Enter nueva línea · Ctrl+V pega una imagen'"
                   @input="onComposerInput"
@@ -809,7 +811,7 @@
                 />
                 <button
                   type="submit"
-                  class="wa-send inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+                  class="wa-send wa-composer-send order-3 inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full disabled:opacity-40 md:order-5"
                   :disabled="hiloMeta.fuera_ventana || enviando || (!texto.trim() && !adjuntoPendiente)"
                   :title="hiloMeta.fuera_ventana ? 'Fuera de ventana 24h' : 'Enviar (Enter)'"
                 >
