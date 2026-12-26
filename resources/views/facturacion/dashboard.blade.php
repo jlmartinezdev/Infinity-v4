@@ -7,7 +7,7 @@
     <div class="mb-6">
         <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Dashboard de Facturacion</h1>
         <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-            Facturado, cobrado y pendiente del ciclo mensual: tabla `cobros_resumen`. El día 1 se factura el mes en curso y ese monto entra en el facturado del mes siguiente. La factura especial entra en el facturado del mes en que se creó y su cobro entra en el mes del pago. El cliente y la app no ven esa segunda factura hasta después del día 20.
+            Facturado, cobrado y pendiente del ciclo mensual: tabla `cobros_resumen`. El día 1 se factura el mes en curso y ese monto entra en el facturado del mes siguiente. El cobro de esa factura también suma en el mes siguiente. La factura especial entra en el facturado del mes en que se creó y su cobro entra en el mes del pago. El cliente y la app no ven esa segunda factura hasta después del día 20.
             Por día: ingreso bruto por fecha de pago del mes actual.
         </p>
     </div>

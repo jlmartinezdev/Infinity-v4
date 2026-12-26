@@ -83,6 +83,27 @@ class CobrosMesVentanaCicloDia1Test extends TestCase
         $this->assertSame('2027-01-01', $hastaEne->toDateString());
     }
 
+    public function test_el_cobrado_por_ciclo_de_factura_empieza_en_diciembre(): void
+    {
+        $this->assertFalse(CobrosMesVentana::usaCobradoPorCicloDeFactura(Carbon::parse('2026-11-01')));
+        $this->assertTrue(CobrosMesVentana::usaCobradoPorCicloDeFactura(Carbon::parse('2026-12-01')));
+        $this->assertTrue(CobrosMesVentana::usaCobradoPorCicloDeFactura(Carbon::parse('2027-01-01')));
+    }
+
+    public function test_el_cobro_de_la_factura_del_dia_1_del_mes_en_curso_suma_en_el_mes_siguiente(): void
+    {
+        $ciclo = CobrosMesVentana::mesCicloDeFactura(
+            Carbon::parse('2026-12-01 09:30:00'),
+            Carbon::parse('2026-12-01'),
+            Carbon::parse('2026-12-31'),
+        );
+        $sql = CobrosMesVentana::sqlPagoEnVentanaDeFactura('cobros', 'fi_ciclo', Carbon::parse('2027-01-01'));
+
+        $this->assertSame('2027-01-01', $ciclo->toDateString());
+        $this->assertStringContainsString('2027-01-31', $sql);
+        $this->assertStringContainsString('%Y-%m-20', $sql);
+    }
+
     public function test_el_cobro_adelantado_desde_el_dia_20_suma_en_el_mes_siguiente(): void
     {
         $this->assertSame('2026-12-01', CobrosMesVentana::mesDeCobroAdelantado(Carbon::parse('2026-11-30'))->toDateString());

@@ -53,13 +53,31 @@ final class CobrosMesVentana
     }
 
     /**
-     * Recibos del ciclo: fecha de pago en la ventana y al menos una factura creada el mes anterior.
+     * Recibos del ciclo: el cobro sigue el mes de la factura.
+     * La factura del día 1 por el mes en curso suma en el mes siguiente, también su cobro.
      * Es el mismo criterio del listado de Cobros al abrir «Cobros del mes» y del PDF resumen.
      *
      * @param  Builder<Cobro>|QueryBuilder  $query
      */
     public static function aplicarFiltroRecibosCiclo($query, Carbon $mesReferencia, string $table = 'cobros'): void
     {
+        if (self::usaCobradoPorCicloDeFactura($mesReferencia)) {
+            $mes = $mesReferencia->copy()->startOfMonth()->toDateString();
+            $cicloSql = self::sqlMesCiclo('fi_ciclo.created_at');
+            $ventanaSql = self::sqlPagoEnVentanaDeFactura($table, 'fi_ciclo', $mesReferencia);
+
+            $query->whereExists(function ($sub) use ($table, $mes, $cicloSql, $ventanaSql) {
+                $sub->selectRaw('1')
+                    ->from('cobro_factura_interna as cfi_ciclo')
+                    ->join('factura_internas as fi_ciclo', 'fi_ciclo.id', '=', 'cfi_ciclo.factura_interna_id')
+                    ->whereColumn('cfi_ciclo.cobro_id', "{$table}.id")
+                    ->whereRaw($cicloSql.' = ?', [$mes])
+                    ->whereRaw($ventanaSql);
+            });
+
+            return;
+        }
+
         $rangos = self::rangosParaMesReferencia($mesReferencia);
         $fd = $rangos['facturaDesde']->toDateString();
         $fh = $rangos['facturaHasta']->toDateString();
@@ -94,7 +112,68 @@ final class CobrosMesVentana
         $q = DB::table('cobros');
         self::aplicarFiltroCobradoDelMes($q, $mesReferencia);
 
-        return round((float) $q->sum('monto'), 2);
+        if (! self::usaCobradoPorCicloDeFactura($mesReferencia)) {
+            return round((float) $q->sum('monto'), 2);
+        }
+
+        return self::sumCobradoAtribuido($q, $mesReferencia);
+    }
+
+    /**
+     * Suma lo que de cada recibo corresponde a este mes.
+     * Si un recibo paga facturas de dos ciclos, cada parte entra en su mes.
+     *
+     * @param  Builder<Cobro>|QueryBuilder  $query
+     */
+    public static function sumCobradoAtribuido($query, Carbon $mesReferencia, string $table = 'cobros'): float
+    {
+        if (! self::usaCobradoPorCicloDeFactura($mesReferencia)) {
+            return round((float) (clone $query)->sum($table === 'cobros' ? 'monto' : "{$table}.monto"), 2);
+        }
+
+        $ids = (clone $query)->pluck($table === 'cobros' ? 'id' : "{$table}.id")->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return 0.0;
+        }
+
+        $mes = $mesReferencia->copy()->startOfMonth();
+        $mesClave = $mes->toDateString();
+        $cicloSql = self::sqlMesCiclo('fi_ciclo.created_at');
+        $ventanaSql = self::sqlPagoEnVentanaDeFactura('cobros', 'fi_ciclo', $mes);
+
+        $especialIds = DB::table('cobros');
+        self::aplicarFiltroCobroEspecialDelMes($especialIds, $mes);
+        $especialIds = $especialIds->whereIn('cobros.id', $ids)->pluck('cobros.id');
+
+        $pivots = (float) DB::table('cobro_factura_interna as cfi')
+            ->join('cobros', 'cobros.id', '=', 'cfi.cobro_id')
+            ->join('factura_internas as fi_ciclo', 'fi_ciclo.id', '=', 'cfi.factura_interna_id')
+            ->whereIn('cobros.id', $ids)
+            ->whereNotIn('cobros.id', $especialIds)
+            ->where(function ($q) use ($cicloSql, $mesClave, $ventanaSql) {
+                $q->where(function ($ciclo) use ($cicloSql, $mesClave, $ventanaSql) {
+                    $ciclo->whereRaw($cicloSql.' = ?', [$mesClave])
+                        ->whereRaw($ventanaSql);
+                })->orWhere(function ($atrasado) use ($cicloSql, $mesClave) {
+                    $atrasado->whereRaw($cicloSql.' <> ?', [$mesClave])
+                        ->whereRaw("DATE_FORMAT(cobros.fecha_pago, '%Y-%m-01') = ?", [$mesClave])
+                        ->whereRaw('DATE(cobros.fecha_pago) > LAST_DAY('.$cicloSql.')');
+                });
+            })
+            ->sum('cfi.monto');
+
+        $especial = (float) DB::table('cobros')
+            ->whereIn('id', $especialIds)
+            ->sum('monto');
+
+        $adelanto = DB::table('cobros')->whereIn('cobros.id', $ids);
+        self::aplicarFiltroAdelantadoDelMes($adelanto, $mes);
+        self::excluirCobroFacturaEspecial($adelanto);
+        $adelantado = (float) $adelanto->sum(DB::raw(
+            'GREATEST(cobros.monto - COALESCE((SELECT SUM(monto) FROM cobro_factura_interna WHERE cobro_id = cobros.id), 0), 0)'
+        ));
+
+        return round($pivots + $especial + $adelantado, 2);
     }
 
     /**
@@ -190,12 +269,13 @@ final class CobrosMesVentana
         $base = $dia->copy()->startOfMonth();
         $meses = [];
 
-        foreach ([-1, 0, 1] as $offset) {
+        foreach ([-1, 0, 1, 2] as $offset) {
             $mes = $base->copy()->addMonthsNoOverflow($offset)->startOfMonth();
             $rangos = self::rangosParaMesReferencia($mes);
             $desde = $rangos['desdeVentana']->copy()->startOfDay();
             $hasta = $rangos['hastaVentana']->copy()->startOfDay();
-            if ($dia->between($desde, $hasta)) {
+            $desdeDia1 = $mes->copy()->subMonthsNoOverflow(2)->startOfMonth()->addDays(self::DIA_INICIO_COBROS - 1)->startOfDay();
+            if ($dia->between($desde, $hasta) || $dia->between($desdeDia1, $hasta)) {
                 $meses[] = $mes->toDateString();
             }
         }
@@ -425,6 +505,16 @@ final class CobrosMesVentana
             'pago_adelantado' => $pagoAdelantado,
             'pago_atrasado' => $pagoAtrasado,
         ];
+    }
+
+    /**
+     * Desde diciembre 2026 el cobro sigue el mes de ciclo de la factura.
+     * La del día 1 por el mes en curso, y su cobro, suman en el mes siguiente.
+     * Los meses anteriores conservan la suma del recibo completo.
+     */
+    public static function usaCobradoPorCicloDeFactura(Carbon $mesReferencia): bool
+    {
+        return $mesReferencia->copy()->startOfMonth()->gte(Carbon::parse(self::FECHA_CICLO_EN_EL_DIA)->startOfMonth());
     }
 
     /**
@@ -764,6 +854,29 @@ final class CobrosMesVentana
         return "(
             {$alias}.tipo_factura = '{$especial}'
             AND DATE({$created}) >= '{$corte}'
+        )";
+    }
+
+    /**
+     * El cobro entra en el mes de la factura si la fecha de pago cae en su ventana.
+     * La del día 1 que pasa al mes siguiente puede cobrarse desde el 20 del mes anterior a su creación.
+     */
+    public static function sqlPagoEnVentanaDeFactura(string $cobroTable, string $facturaAlias, Carbon $mesReferencia): string
+    {
+        $mes = $mesReferencia->copy()->startOfMonth();
+        $fin = $mes->copy()->endOfMonth()->toDateString();
+        $inicioNormal = $mes->copy()->subMonthNoOverflow()->startOfMonth()->addDays(self::DIA_INICIO_COBROS - 1)->toDateString();
+        $cicloSql = self::sqlMesCiclo("{$facturaAlias}.created_at");
+        $mesSiguiente = "DATE_FORMAT(DATE_ADD({$facturaAlias}.created_at, INTERVAL 1 MONTH), '%Y-%m-01')";
+        $inicioDia1 = "DATE_FORMAT(DATE_SUB({$facturaAlias}.created_at, INTERVAL 1 MONTH), '%Y-%m-".str_pad((string) self::DIA_INICIO_COBROS, 2, '0', STR_PAD_LEFT)."')";
+
+        return "(
+            DATE({$cobroTable}.fecha_pago) <= '{$fin}'
+            AND DATE({$cobroTable}.fecha_pago) >= CASE
+                WHEN DAY({$facturaAlias}.created_at) = 1 AND {$cicloSql} = {$mesSiguiente}
+                THEN {$inicioDia1}
+                ELSE '{$inicioNormal}'
+            END
         )";
     }
 

@@ -31,7 +31,9 @@ class CobroController extends Controller
             ->orderBy('id', 'desc');
         $this->applyCobrosListFilters($request, $query, $user, $esAdmin);
 
-        $totalFiltrado = (float) (clone $query)->sum('monto');
+        $totalFiltrado = $request->filled('mes_ciclo') && preg_match('/^\d{4}-\d{2}$/', (string) $request->mes_ciclo)
+            ? CobrosMesVentana::sumCobradoAtribuido(clone $query, \Carbon\Carbon::parse($request->mes_ciclo.'-01'))
+            : (float) (clone $query)->sum('monto');
 
         $cobros = $query->paginate(20)->withQueryString();
         $clientes = Cliente::orderBy('nombre')->get(['cliente_id', 'nombre', 'apellido']);
@@ -55,7 +57,7 @@ class CobroController extends Controller
         $mesQuery = Cobro::query();
         $this->applyCobrosDimensionFilters($request, $mesQuery, $user, $esAdmin);
         CobrosMesVentana::aplicarFiltroCobradoDelMes($mesQuery, $mesReferenciaCobros);
-        $cobrosMes = (float) $mesQuery->sum('monto');
+        $cobrosMes = CobrosMesVentana::sumCobradoAtribuido($mesQuery, $mesReferenciaCobros);
 
         $pendienteMes = CobrosMesVentana::totalesPendientePorVencimiento($mesReferenciaCobros);
         $pendienteTotal = CobrosMesVentana::totalesPendientePorVencimiento();
@@ -609,7 +611,9 @@ class CobroController extends Controller
             ->orderBy('id', 'desc');
         $this->applyCobrosListFilters($request, $query, $user, $esAdmin);
 
-        $total = (float) (clone $query)->sum('monto');
+        $total = $request->filled('mes_ciclo') && preg_match('/^\d{4}-\d{2}$/', (string) $request->mes_ciclo)
+            ? CobrosMesVentana::sumCobradoAtribuido(clone $query, \Carbon\Carbon::parse($request->mes_ciclo.'-01'))
+            : (float) (clone $query)->sum('monto');
         $totalRegistrosFiltrados = (clone $query)->count();
         $cobros = $query->limit(500)->get();
         $ajustes = \App\Models\AjustesGenerales::obtener();
