@@ -280,6 +280,22 @@ html.dark .wa-app .wa-wallpaper {
     min-height: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
+  html.wa-kb-open,
+  html.wa-kb-open body {
+    overflow: hidden;
+  }
+  html.wa-kb-open .wa-chat-pane.wa-chat-open {
+    position: fixed;
+    z-index: 45;
+    top: var(--wa-vv-top, 0px);
+    right: 0;
+    bottom: auto;
+    left: 0;
+    height: var(--wa-vv-height, 100dvh);
+    max-height: var(--wa-vv-height, 100dvh);
+    min-height: 0;
+    padding-bottom: 0;
+  }
 }
 
 html.wa-ficha-abierta:not(.wa-ficha-overlay) .wa-chat-pane { padding-right: 340px; }

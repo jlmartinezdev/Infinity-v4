@@ -807,6 +807,7 @@
                   :title="hiloMeta.fuera_ventana ? 'Fuera de ventana 24 h: usá una plantilla aprobada' : 'Enter envía · Shift+Enter nueva línea · Ctrl+V pega una imagen'"
                   @input="onComposerInput"
                   @paste="onPegarImagen"
+                  @focus="programarAjusteTeclado"
                   @keydown.enter.exact.prevent="enviarTexto"
                 />
                 <button
@@ -1492,6 +1493,13 @@ export default {
     };
     window.addEventListener('pedido-created', this._onPedidoCreated);
     window.addEventListener('close-pedido-modal', this._onClosePedidoModal);
+    this._onTeclado = () => this.ajustarChatAlTeclado();
+    window.addEventListener('resize', this._onTeclado);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this._onTeclado);
+      window.visualViewport.addEventListener('scroll', this._onTeclado);
+    }
+    this.ajustarChatAlTeclado();
     this._onKeydown = (ev) => {
       if (ev.key !== 'Escape') return;
       if (this.modalImagen) this.cerrarModalImagen();
@@ -1512,6 +1520,15 @@ export default {
     if (this._onPedidoCreated) window.removeEventListener('pedido-created', this._onPedidoCreated);
     if (this._onClosePedidoModal) window.removeEventListener('close-pedido-modal', this._onClosePedidoModal);
     if (this._onKeydown) window.removeEventListener('keydown', this._onKeydown);
+    if (this._onTeclado) {
+      window.removeEventListener('resize', this._onTeclado);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this._onTeclado);
+        window.visualViewport.removeEventListener('scroll', this._onTeclado);
+      }
+    }
+    if (this._tecladoTimer) clearTimeout(this._tecladoTimer);
+    this.soltarChatDelTeclado();
     this.quitarPantallaCompletaDom();
   },
   computed: {
@@ -1573,6 +1590,9 @@ export default {
     esperandoSugerenciaIa(val) {
       this.reiniciarPoll(val ? 3000 : 8000);
     },
+    telActivo() {
+      this.$nextTick(() => this.ajustarChatAlTeclado());
+    },
   },
   methods: {
     reiniciarPoll(ms) {
@@ -1607,6 +1627,35 @@ export default {
     togglePantallaCompleta() {
       this.pantallaCompleta = !this.pantallaCompleta;
       this.aplicarPantallaCompleta(true);
+      this.$nextTick(() => this.ajustarChatAlTeclado());
+    },
+    programarAjusteTeclado() {
+      this.ajustarChatAlTeclado();
+      if (this._tecladoTimer) clearTimeout(this._tecladoTimer);
+      this._tecladoTimer = setTimeout(() => this.ajustarChatAlTeclado(), 320);
+    },
+    soltarChatDelTeclado() {
+      const root = document.documentElement;
+      root.classList.remove('wa-kb-open');
+      root.style.removeProperty('--wa-vv-top');
+      root.style.removeProperty('--wa-vv-height');
+    },
+    ajustarChatAlTeclado() {
+      const root = document.documentElement;
+      const vv = window.visualViewport;
+      const mobile = window.matchMedia('(max-width: 767px)').matches;
+      if (!mobile || !this.telActivo || !vv) {
+        this.soltarChatDelTeclado();
+        return;
+      }
+      const cubierto = window.innerHeight - vv.height - vv.offsetTop;
+      if (cubierto < 100) {
+        this.soltarChatDelTeclado();
+        return;
+      }
+      root.classList.add('wa-kb-open');
+      root.style.setProperty('--wa-vv-top', `${Math.round(vv.offsetTop)}px`);
+      root.style.setProperty('--wa-vv-height', `${Math.round(vv.height)}px`);
     },
     showToast(text, ok = true) {
       this.toast = { text, ok };
@@ -1775,6 +1824,7 @@ export default {
       this.lastSyncAt = null;
       this.hiloMeta = {};
       this.syncUrl();
+      this.soltarChatDelTeclado();
       window.InfinityWaFicha && window.InfinityWaFicha.sync(null);
     },
     mergeMensajes(incoming) {

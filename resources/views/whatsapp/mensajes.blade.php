@@ -3,6 +3,12 @@
 @section('title', 'WhatsApp - Mensajes')
 
 @push('styles')
+<script>
+    (function () {
+        var meta = document.querySelector('meta[name="viewport"]');
+        if (meta) meta.setAttribute('content', 'width=device-width, initial-scale=1, interactive-widget=resizes-content');
+    })();
+</script>
 <style>
 html.wa-fullscreen,
 html.wa-fullscreen body { overflow: hidden; height: 100%; }
