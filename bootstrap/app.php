@@ -158,6 +158,18 @@ return Application::configure(basePath: dirname(__DIR__))
                 Log::info('Tarea iniciado: whatsapp:soltar-encargos');
             });
 
+        // Los lunes Claude estudia la semana y propone guías. Nadie las usa hasta aprobarlas.
+        $schedule->command('whatsapp:estudiar-chats --dias=7 --tope-usd=1 --si --semanal')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->when(fn () => config('whatsapp.agent.backend') === 'claude'
+                && now()->isMonday()
+                && \App\Support\ScheduleOnceAfter::due('whatsapp-estudiar-chats', '05:30'))
+            ->before(function () {
+                Log::info('Tarea iniciado: whatsapp:estudiar-chats');
+            });
+
         $schedule->command('staff:cerrar-recorridos')
             ->everyFifteenMinutes()
             ->withoutOverlapping()

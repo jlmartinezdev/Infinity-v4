@@ -14,6 +14,7 @@
         'kpi' => ['label' => 'KPI', 'route' => 'whatsapp.kpi'],
         'accesos' => ['label' => 'Sin acceso', 'route' => 'whatsapp.accesos'],
         'disco' => ['label' => 'Disco', 'route' => 'sistema.disco'],
+        'guias' => ['label' => 'Guías', 'route' => 'whatsapp.guias.index'],
         'casos' => ['label' => 'Casos', 'route' => 'whatsapp.casos.index'],
         'memoria' => ['label' => 'Memoria', 'route' => 'whatsapp.memoria.index'],
         'contactos' => ['label' => 'Contactos', 'route' => 'whatsapp.contactos'],

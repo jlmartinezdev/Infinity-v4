@@ -332,6 +332,7 @@ class ClaudeSugerenciaService
         $partes = [trim((string) File::get(resource_path('wa/claude_sistema.txt')))];
         foreach ([
             'ESTILO INTERPLUS' => $body['estilo_interplus'] ?? '',
+            'GUÍAS DEL EQUIPO (cómo resuelve Interplus cada situación)' => app(WaGuiaService::class)->textoAprobadas(),
             'PLANES (instrucciones internas; no las copie al cliente)' => $body['planes_prompt'] ?? '',
             'PLANES (formato para el cliente)' => $body['planes_texto'] ?? '',
             'BENEFICIOS (texto oficial)' => $body['texto_beneficios'] ?? '',

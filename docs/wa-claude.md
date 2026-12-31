@@ -64,3 +64,22 @@ Si la IA deja de responder, el chat muestra una franja roja. Vale también para 
 Claude no deja textos genéricos cuando falla: ese mensaje queda sin sugerencia.
 
 La lectura previa de fotos (`WhatsAppImagenClasificadorService`) sigue usando Gemini. Sin Gemini, Claude ve la foto igual y reconoce los comprobantes.
+
+## Guías sacadas de los chats
+
+Claude estudia las respuestas que escribió el equipo y propone guías ("cuándo aplica" y "qué hacer"). Se revisan en **WhatsApp → Guías**. Solo las aprobadas se usan en las sugerencias, desde el mensaje siguiente.
+
+Primera vez, en el servidor:
+
+```bash
+php artisan migrate --path=database/migrations/2026_12_31_150000_create_wa_guias_table.php
+php artisan queue:restart
+php artisan whatsapp:estudiar-chats --estimar   # cantidad y costo, sin gastar
+php artisan whatsapp:estudiar-chats             # pregunta antes de empezar
+```
+
+- Lee los últimos 180 días (`--dias`) y deja de estudiar al llegar a USD 6 (`--tope-usd`). La unión final se cobra aparte del tope.
+- Si falla la unión final, `--retomar` sigue sin volver a pagar lo ya estudiado.
+- **Todos los lunes** desde las 05:30 estudia los últimos 7 días, con tope de USD 1, si `WA_AGENT_BACKEND=claude`. Mira sobre todo qué le corrigió el equipo a Claude. No repite guías descartadas.
+- Antes de enviar los chats se quitan teléfonos, cédulas, cuentas, correos, enlaces, claves y nombres (`AnonimizadorChat`). Es un filtro automático: un nombre o una clave escritos de forma rara pueden pasar.
+- Las guías no llevan montos: los precios y saldos salen del sistema.

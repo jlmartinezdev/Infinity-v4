@@ -374,6 +374,7 @@ Route::middleware(['auth', 'permiso:whatsapp.ver'])->group(function () {
     Route::get('/whatsapp/kpi', [WhatsAppKpiController::class, 'index'])->name('whatsapp.kpi');
     Route::get('/whatsapp/kpi/export', [WhatsAppKpiController::class, 'export'])->name('whatsapp.kpi.export');
     Route::get('/whatsapp/casos', [WhatsAppCasoController::class, 'index'])->name('whatsapp.casos.index');
+    Route::get('/whatsapp/guias', [\App\Http\Controllers\WhatsAppGuiaController::class, 'index'])->name('whatsapp.guias.index');
     Route::get('/whatsapp/memoria', [WhatsAppMemoriaController::class, 'index'])->name('whatsapp.memoria.index');
     Route::get('/whatsapp/soporte/impresoras/{reserva}/bat', [WhatsAppWebController::class, 'impresoraBat'])->name('whatsapp.impresora.bat');
     Route::get('/whatsapp/asuntos-json', [WhatsAppWebController::class, 'asuntosJson'])->name('whatsapp.asuntos.json');
@@ -412,6 +413,8 @@ Route::middleware(['auth', 'permiso:whatsapp.editar'])->group(function () {
     Route::post('/whatsapp/casos', [WhatsAppCasoController::class, 'store'])->name('whatsapp.casos.store');
     Route::put('/whatsapp/casos/{caso}', [WhatsAppCasoController::class, 'update'])->name('whatsapp.casos.update');
     Route::delete('/whatsapp/casos/{caso}', [WhatsAppCasoController::class, 'destroy'])->name('whatsapp.casos.destroy');
+    Route::post('/whatsapp/guias', [\App\Http\Controllers\WhatsAppGuiaController::class, 'store'])->name('whatsapp.guias.store');
+    Route::put('/whatsapp/guias/{guia}', [\App\Http\Controllers\WhatsAppGuiaController::class, 'update'])->name('whatsapp.guias.update');
     Route::put('/whatsapp/estilo', [WhatsAppCasoController::class, 'guardarEstilo'])->name('whatsapp.estilo.update');
     Route::put('/whatsapp/memoria/estilo', [WhatsAppMemoriaController::class, 'guardarEstilo'])->name('whatsapp.memoria.estilo');
     Route::put('/whatsapp/memoria/canned', [WhatsAppMemoriaController::class, 'guardarCanned'])->name('whatsapp.memoria.canned');
