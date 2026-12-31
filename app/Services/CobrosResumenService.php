@@ -170,6 +170,58 @@ class CobrosResumenService
     }
 
     /**
+     * Al reactivar un servicio cancelado, si el cliente vuelve a contar, suma otra vez su saldo pendiente.
+     * No borra facturas ni toca lo facturado ni lo cobrado.
+     */
+    public function sumarPendienteSiVuelveAContar(int $clienteId, bool $contabaAntes): void
+    {
+        if ($contabaAntes || ! $this->clienteCuentaEnTotalPendiente($clienteId)) {
+            return;
+        }
+
+        $saldo = FacturaInterna::sqlSaldoPendienteExpr();
+        $facturas = DB::table('factura_internas')
+            ->where('cliente_id', $clienteId)
+            ->whereIn('estado', ['pendiente', 'emitida'])
+            ->whereRaw($saldo.' > 0.00001')
+            ->get([
+                'created_at',
+                'periodo_desde',
+                'periodo_hasta',
+                'tipo_factura',
+                DB::raw($saldo.' as saldo'),
+            ]);
+
+        $porMes = [];
+        foreach ($facturas as $factura) {
+            if (! $factura->created_at) {
+                continue;
+            }
+            $mes = CobrosMesVentana::mesCicloDeFactura(
+                Carbon::parse($factura->created_at),
+                $factura->periodo_desde ? Carbon::parse($factura->periodo_desde) : null,
+                $factura->periodo_hasta ? Carbon::parse($factura->periodo_hasta) : null,
+                $factura->tipo_factura,
+            )->toDateString();
+            $porMes[$mes] = ($porMes[$mes] ?? 0) + (float) $factura->saldo;
+        }
+
+        foreach ($porMes as $mes => $monto) {
+            $monto = round($monto, 2);
+            if ($monto <= 0) {
+                continue;
+            }
+            $resumen = CobroResumen::query()->where('mes', $mes)->first();
+            if (! $resumen) {
+                continue;
+            }
+            $resumen->update([
+                'total_pendiente' => round((float) $resumen->total_pendiente + $monto, 2),
+            ]);
+        }
+    }
+
+    /**
      * Recalcula un mes completo (rebuild / auditoría).
      */
     public function recalcularMes(Carbon $mesReferencia): CobroResumen

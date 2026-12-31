@@ -436,6 +436,7 @@ class Servicio extends Model
             'estado' => self::ESTADO_ACTIVO,
             'fecha_suspension' => null,
             'motivo_suspension' => null,
+            'fecha_cancelacion' => null,
         ]);
     }
 }

@@ -545,10 +545,10 @@
                                         <td class="text-right">
                                             <div class="cd-row-actions">
                                                 @if($puedeEditarServicio)
-                                                    @if($s->estado === 'S')
-                                                        <form action="{{ route('servicios.activar', $s) }}" method="POST" class="inline">
+                                                    @if($s->estado === 'S' || $s->estado === 'X')
+                                                        <form action="{{ route('servicios.activar', $s) }}" method="POST" class="inline {{ $s->estado === 'X' ? 'js-swal-confirm' : '' }}" @if($s->estado === 'X') data-swal-title="¿Reactivar este servicio?" data-swal-text="El servicio pasará a activo. Si el cliente estaba inactivo, vuelve a activo. Se habilita PPPoE y, si la IP anterior sigue libre, se recupera." data-swal-confirm="Sí, reactivar" data-swal-icon="success" data-swal-color="#16a34a" @endif>
                                                             @csrf
-                                                            <button type="submit" class="cd-icon-btn cd-icon-btn--activar" title="Activar servicio (sistema + router)" aria-label="Activar servicio">
+                                                            <button type="submit" class="cd-icon-btn cd-icon-btn--activar" title="{{ $s->estado === 'X' ? 'Reactivar servicio cancelado' : 'Activar servicio (sistema + router)' }}" aria-label="{{ $s->estado === 'X' ? 'Reactivar servicio cancelado' : 'Activar servicio' }}">
                                                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                                             </button>
                                                         </form>
@@ -886,6 +886,29 @@
                                                 </span>
                                             </a>
                                         @endif
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if(! $noCancelado && $puedeEditarServicio)
+                                <div class="cd-action-group">
+                                    <div class="cd-action-group__title">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                                        <span>Estado del servicio</span>
+                                    </div>
+                                    <div class="cd-action-grid">
+                                        <form action="{{ route('servicios.activar', $s) }}" method="POST" class="js-swal-confirm" data-swal-title="¿Reactivar este servicio?" data-swal-text="El servicio pasará a activo. Si el cliente estaba inactivo, vuelve a activo. Se habilita PPPoE y, si la IP anterior sigue libre, se recupera." data-swal-confirm="Sí, reactivar" data-swal-icon="success" data-swal-color="#16a34a">
+                                            @csrf
+                                            <button type="submit" class="cd-action cd-action--ok">
+                                                <span class="cd-action__icon cd-action__icon--green">
+                                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                </span>
+                                                <span>
+                                                    <span class="cd-action__title">Reactivar servicio</span>
+                                                    <span class="cd-action__sub">Volver a activo y habilitar el acceso</span>
+                                                </span>
+                                            </button>
+                                        </form>
                                     </div>
                                 </div>
                             @endif

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\CajaNapPuertoActivo;
 use App\Models\Cliente;
 use App\Models\MikrotikOperacionPendiente;
@@ -522,7 +523,12 @@ class ServicioController extends Controller
      */
     public function activar($servicio_id, MikroTikService $mikrotik)
     {
-        $servicio = Servicio::with('pool.router')->findOrFail($servicio_id);
+        $servicio = Servicio::with(['pool.router', 'cliente', 'plan.perfilPppoe'])->findOrFail($servicio_id);
+
+        if ($servicio->estado === Servicio::ESTADO_CANCELADO) {
+            return $this->reactivarServicioCancelado($servicio, $mikrotik);
+        }
+
         $servicio->activar();
         if ($servicio->usuario_pppoe && $servicio->pool?->router) {
             $r = $mikrotik->setPppoeDisabledEnRouter($servicio, false);
@@ -836,6 +842,145 @@ class ServicioController extends Controller
         }
 
         return redirect()->back()->with('success', $mensaje);
+    }
+
+    /**
+     * Reactiva un servicio cancelado: vuelve a activo, reactiva al cliente si estaba inactivo,
+     * recupera la IP anterior si sigue libre y habilita PPPoE.
+     */
+    private function reactivarServicioCancelado(Servicio $servicio, MikroTikService $mikrotik)
+    {
+        $clienteId = (int) $servicio->cliente_id;
+        $resumen = app(CobrosResumenService::class);
+        $contabaAntes = $resumen->clienteCuentaEnTotalPendiente($clienteId);
+        $ipRecuperada = $this->recuperarIpLiberada($servicio);
+        $avisos = [];
+
+        DB::transaction(function () use ($servicio, $ipRecuperada) {
+            if ($ipRecuperada !== null) {
+                $servicio->ip = $ipRecuperada['ip'];
+                $servicio->pool_id = $ipRecuperada['pool_id'];
+                PoolIpAsignada::where('pool_id', $ipRecuperada['pool_id'])
+                    ->where('ip', $ipRecuperada['ip'])
+                    ->update(['estado' => 'asignada']);
+            }
+
+            $servicio->estado = Servicio::ESTADO_ACTIVO;
+            $servicio->fecha_suspension = null;
+            $servicio->motivo_suspension = null;
+            $servicio->fecha_cancelacion = null;
+            $servicio->save();
+
+            if ($servicio->cliente && strtolower((string) $servicio->cliente->estado) !== 'activo') {
+                $servicio->cliente->update(['estado' => 'activo']);
+            }
+        });
+
+        $resumen->sumarPendienteSiVuelveAContar($clienteId, $contabaAntes);
+
+        $servicio->refresh();
+        $servicio->load(['pool.router', 'cliente', 'plan.perfilPppoe']);
+
+        $mensaje = 'Servicio reactivado.';
+        if ($ipRecuperada !== null) {
+            $mensaje .= ' Se recuperó la IP anterior.';
+        } elseif (! filled($servicio->ip)) {
+            $avisos[] = 'El servicio quedó activo, pero no tiene IP. Asignala en Editar servicio y sincronizá PPPoE.';
+        }
+        if ($servicio->cliente && strtolower((string) $servicio->cliente->estado) === 'activo') {
+            $mensaje .= ' El cliente quedó activo.';
+        }
+
+        if ($servicio->usuario_pppoe && $servicio->pool?->router) {
+            $r = filled($servicio->ip)
+                ? $mikrotik->syncPppoeServicio($servicio)
+                : $mikrotik->setPppoeDisabledEnRouter($servicio, false);
+            if (! ($r['success'] ?? false)) {
+                MikrotikOperacionPendiente::registrarSiFallo(
+                    filled($servicio->ip)
+                        ? MikrotikOperacionPendiente::TIPO_SYNC_PPPOE_SERVICIO
+                        : MikrotikOperacionPendiente::TIPO_PPPOE_DISABLED,
+                    filled($servicio->ip)
+                        ? ['servicio_id' => $servicio->servicio_id]
+                        : ['servicio_id' => $servicio->servicio_id, 'disabled' => false],
+                    $r['error'] ?? 'Error',
+                    'servicios.activar'
+                );
+                $avisos[] = 'MikroTik: no se pudo habilitar PPPoE — '.($r['error'] ?? 'error').'. Quedó registrado para reintento.';
+            }
+        }
+
+        $redirect = redirect()->back()->with('success', $mensaje);
+        if ($avisos !== []) {
+            $redirect->with('warning', implode(' ', $avisos));
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Si la baja liberó la IP, la recupera cuando sigue disponible en el mismo pool.
+     *
+     * @return array{ip: string, pool_id: int}|null
+     */
+    private function recuperarIpLiberada(Servicio $servicio): ?array
+    {
+        if (filled($servicio->ip) || ! $servicio->pool_id) {
+            return null;
+        }
+
+        $auditorias = Auditoria::query()
+            ->where('tabla', 'servicios')
+            ->where('registro_id', $servicio->servicio_id)
+            ->where('accion', 'updated')
+            ->orderByDesc('auditoria_id')
+            ->limit(30)
+            ->get(['detalles']);
+
+        foreach ($auditorias as $auditoria) {
+            $detalles = json_decode((string) $auditoria->detalles, true);
+            if (! is_array($detalles)) {
+                continue;
+            }
+            $ipAnterior = trim((string) ($detalles['old']['ip'] ?? ''));
+            $ipNueva = trim((string) ($detalles['new']['ip'] ?? ''));
+            if ($ipAnterior === '' || $ipNueva !== '') {
+                continue;
+            }
+
+            $poolId = (int) ($detalles['old']['pool_id'] ?? $servicio->pool_id);
+            if ($poolId <= 0) {
+                $poolId = (int) $servicio->pool_id;
+            }
+
+            $disponible = PoolIpAsignada::where('pool_id', $poolId)
+                ->where('ip', $ipAnterior)
+                ->where('estado', 'disponible')
+                ->exists();
+            $ocupada = Servicio::query()
+                ->where('pool_id', $poolId)
+                ->where('ip', $ipAnterior)
+                ->where('servicio_id', '!=', $servicio->servicio_id)
+                ->where('estado', '!=', Servicio::ESTADO_CANCELADO)
+                ->exists();
+
+            if (! $disponible || $ocupada) {
+                return null;
+            }
+
+            $pool = RouterIpPool::with('router')->find($poolId);
+            if ($pool) {
+                $guard = app(N7PoolIpGuard::class);
+                $guard->reservarSolapadas($pool);
+                if ($guard->mensajeSiOcupada($pool, $ipAnterior) || $guard->ipOcupadaEnCompanero($pool, $ipAnterior)) {
+                    return null;
+                }
+            }
+
+            return ['ip' => $ipAnterior, 'pool_id' => $poolId];
+        }
+
+        return null;
     }
 
     private function liberarIpServicio(Servicio $servicio): bool
