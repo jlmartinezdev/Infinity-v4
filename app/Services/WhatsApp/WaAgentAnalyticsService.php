@@ -204,7 +204,25 @@ class WaAgentAnalyticsService
             $backend = (string) ($consulta['backend'] ?? 'n8n');
             $tokensIn = (int) ($consulta['tokens_in'] ?? 0);
             $tokensOut = (int) ($consulta['tokens_out'] ?? 0);
-            if ($backend === 'langgraph') {
+            if ($backend === 'claude') {
+                $this->registrarUsoModelo(
+                    'anthropic',
+                    (string) ($consulta['modelo'] ?? config('whatsapp.agent.claude.model')),
+                    $tokensIn,
+                    $tokensOut,
+                    1,
+                    (float) ($consulta['costo_usd'] ?? 0),
+                    $mensaje->id ? (int) $mensaje->id : null,
+                    $sandbox,
+                    [
+                        'latency_ms' => $latency,
+                        'backend' => 'claude',
+                        'intent' => $consulta['intent'] ?? null,
+                        'tools_used' => $consulta['tools_used'] ?? [],
+                        'validador_ok' => $consulta['validador_ok'] ?? null,
+                    ],
+                );
+            } elseif ($backend === 'langgraph') {
                 $this->registrarUsoModelo(
                     'gemini',
                     (string) config('whatsapp.agent.gemini_model', 'gemini-3.6-flash'),

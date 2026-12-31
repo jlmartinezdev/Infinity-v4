@@ -11,6 +11,7 @@ use App\Services\WhatsApp\Soporte\TratoCliente;
 use App\Services\WhatsApp\Soporte\SoporteOrquestador;
 use App\Services\WhatsApp\Soporte\SoporteTexto;
 use App\Support\SoporteAdminConfig;
+use App\Support\WaAgenteSalud;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -40,17 +41,23 @@ class WhatsAppAgentService
             return false;
         }
 
-        return $this->backendActivo(false) === 'langgraph'
-            ? filled(config('whatsapp.agent.langgraph_url'))
-            : filled(config('whatsapp.agent.url'));
+        return match ($this->backendActivo(false)) {
+            // Sin clave igual se procesa: así la falla queda registrada y el panel la avisa.
+            'claude' => true,
+            'langgraph' => filled(config('whatsapp.agent.langgraph_url')),
+            default => filled(config('whatsapp.agent.url')),
+        };
     }
 
-    /** n8n | langgraph */
+    /** n8n | langgraph | claude */
     public function backendActivo(bool $sandbox = false): string
     {
         $backend = strtolower(trim((string) config('whatsapp.agent.backend', 'n8n')));
-        if ($backend === 'langgraph') {
-            return 'langgraph';
+        if ($sandbox && (bool) config('whatsapp.agent.claude.sandbox', false)) {
+            return 'claude';
+        }
+        if (in_array($backend, ['langgraph', 'claude'], true)) {
+            return $backend;
         }
         if ($sandbox && (bool) config('whatsapp.agent.langgraph_sandbox', true)
             && filled(config('whatsapp.agent.langgraph_url'))) {
@@ -157,7 +164,7 @@ class WhatsAppAgentService
         }
 
         $backend = $this->backendActivo($sandbox);
-        if (! $conGuiaAsesor && $backend !== 'langgraph') {
+        if (! $conGuiaAsesor && $backend === 'n8n') {
             $soporte = $this->soporte->intentar($mensaje, $sandbox);
             if ($soporte !== null) {
                 return $this->cerrarConSoporte($mensaje, $soporte, $enviar, $sandbox);
@@ -170,10 +177,19 @@ class WhatsAppAgentService
             }
         }
 
-        $consulta = $backend === 'langgraph'
-            ? $this->consultarLangGraph($mensaje, $clasificacion, $sandbox)
-            : $this->consultarN8n($mensaje, $clasificacion);
+        $consulta = match ($backend) {
+            'claude' => $this->consultarClaude($mensaje, $clasificacion, $sandbox),
+            'langgraph' => $this->consultarLangGraph($mensaje, $clasificacion, $sandbox),
+            default => $this->consultarN8n($mensaje, $clasificacion),
+        };
         $consulta['backend'] = $backend;
+        if (! $sandbox) {
+            $this->registrarSalud($backend, $consulta);
+        }
+        // Claude ve la foto: si es un comprobante, va la frase formal fija.
+        if (! $conGuiaAsesor && $mensaje->tipo === 'image' && ($consulta['modo'] ?? null) === 'claude_comprobante') {
+            $consulta = array_merge($consulta, $this->soporte->paqueteComprobante($mensaje));
+        }
         $reply = $consulta['reply'];
         $escalate = $consulta['escalate'];
         $error = $consulta['error'];
@@ -240,7 +256,7 @@ class WhatsAppAgentService
                 $modoVal = is_string($validado['modo'] ?? null) ? (string) $validado['modo'] : '';
                 // Filtro suave (saludo/tono): no pisar el modo langgraph si la respuesta sigue útil.
                 $filtroSuave = $modoVal === 'n8n_filtrado'
-                    && str_starts_with($modoPrev, 'langgraph')
+                    && (str_starts_with($modoPrev, 'langgraph') || str_starts_with($modoPrev, 'claude'))
                     && filled($reply)
                     && trim((string) $reply) !== self::mensajeFallback();
                 if ($modoVal !== '' && ! $filtroSuave) {
@@ -252,7 +268,7 @@ class WhatsAppAgentService
         $consulta['validador_motivo'] = $validadorMotivo;
 
         if ($error !== null || ($reply === null && ! $escalate)) {
-            $error = $error ?: ($backend === 'langgraph' ? 'langgraph_sin_reply' : 'n8n_sin_reply');
+            $error = $error ?: $backend.'_sin_reply';
             if ($enviar) {
                 $reply = self::mensajeFallback();
             }
@@ -587,10 +603,83 @@ class WhatsAppAgentService
             $vacio['total_latency_ms'] = (int) $json['total_latency_ms'];
         }
         if (is_array($json['hechos'] ?? null)) {
-            $vacio['hechos'] = $json['hechos'];
+            $vacio['hechos'] = self::unificarHechos($vacio['hechos'], $json['hechos']);
         }
 
         return $vacio;
+    }
+
+    /**
+     * @param  array{tipo?: string, ocr?: string, fuente?: string|null, descripcion?: string}|null  $clasificacion
+     * @return array<string, mixed>
+     */
+    public function consultarClaude(WhatsappMensaje $mensaje, ?array $clasificacion = null, bool $sandbox = false): array
+    {
+        $base = $this->consultarN8nPayload($mensaje, $clasificacion);
+
+        return app(ClaudeSugerenciaService::class)->sugerir(
+            $mensaje,
+            $base['body'],
+            $base['hechos'],
+            $sandbox,
+            $this->imagenes->imagenParaModelo($mensaje),
+        );
+    }
+
+    /**
+     * Los motores devuelven los hechos anidados (diagnostico, zona) y ValidadorHechos
+     * los lee en el primer nivel. Une lo que midió Laravel con lo que midió la herramienta.
+     *
+     * @param  array<string, mixed>  $base
+     * @param  array<string, mixed>  $delMotor
+     * @return array<string, mixed>
+     */
+    public static function unificarHechos(array $base, array $delMotor): array
+    {
+        $out = $delMotor + $base;
+        $medicion = data_get($delMotor, 'diagnostico.medicion');
+        $medicion = is_array($medicion) ? $medicion : [];
+
+        // Una medición nueva reemplaza a la anterior; si no pudo medir, queda la que había.
+        if (($medicion['pudo_medir'] ?? false) === true) {
+            foreach (['pudo_medir', 'causas', 'sesion_online', 'ping_cpe_ok', 'ping_general_ok', 'optica_ok', 'lan_conectado', 'equipos_nombres'] as $k) {
+                if (array_key_exists($k, $medicion)) {
+                    $out[$k] = $medicion[$k];
+                }
+            }
+        }
+        $out['incidente_zona_abierto'] = (bool) ($base['incidente_zona_abierto'] ?? false)
+            || (bool) data_get($delMotor, 'diagnostico.incidente_zona_abierto', false)
+            || (bool) data_get($delMotor, 'zona.incidente_zona_abierto', false)
+            || (bool) data_get($delMotor, 'zona.telefono_con_aviso', false);
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $consulta
+     */
+    private function registrarSalud(string $backend, array $consulta): void
+    {
+        $error = (string) ($consulta['error'] ?? '');
+        $huboModelo = (int) ($consulta['tokens_in'] ?? 0) > 0;
+
+        if ($backend === 'claude') {
+            $huboModelo
+                ? WaAgenteSalud::registrarExito()
+                : WaAgenteSalud::registrarFalla($backend, str_replace('claude_', '', $error) ?: 'sin_respuesta');
+
+            return;
+        }
+        if ($error !== '' || ($consulta['modo'] ?? null) === 'langgraph_fallback') {
+            WaAgenteSalud::registrarFalla($backend, 'sin_respuesta');
+
+            return;
+        }
+        // En LangGraph un texto fijo no prueba que Gemini funcione.
+        if ($huboModelo || $backend === 'n8n') {
+            WaAgenteSalud::registrarExito();
+        }
     }
 
     /**
@@ -1219,18 +1308,29 @@ class WhatsAppAgentService
             return $vacio;
         }
 
+        $respondidos = $mensajes
+            ->filter(fn (WhatsappMensaje $m) => $m->esSalida() && $m->contexto_id
+                && in_array($m->contexto_tipo, [self::CONTEXTO, self::CONTEXTO_TEST], true))
+            ->pluck('contexto_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
         $historial = [];
         foreach ($mensajes as $m) {
             $item = self::serializarItemHistorial($m);
             if ($item !== null) {
                 $historial[] = $item;
             }
-            // Borrador del agente (auto_send off): cuenta como lo ya sugerido para no repetir saludo/tema.
-            if (! $m->esSalida()) {
-                $borrador = trim((string) data_get($m->payload, 'wa_agent.reply', ''));
+            // Borrador sin usar: sirve para no repetir la propuesta, pero el cliente no lo leyó.
+            // Usado o respondido: ya está el mensaje real. Descartado: no aporta.
+            if (! $m->esSalida() && ! in_array((int) $m->id, $respondidos, true)) {
+                $agente = data_get($m->payload, 'wa_agent');
+                $borrador = is_array($agente) && empty($agente['usada']) && empty($agente['descartada'])
+                    ? trim((string) ($agente['reply'] ?? ''))
+                    : '';
                 if ($borrador !== '') {
                     $historial[] = [
-                        'rol' => 'asesor',
+                        'rol' => 'borrador',
                         'texto' => $borrador,
                         'tipo' => 'text',
                         'at' => $m->created_at?->toIso8601String(),
@@ -1281,7 +1381,11 @@ class WhatsAppAgentService
             if ($texto === '') {
                 continue;
             }
-            $rol = ($item['rol'] ?? '') === 'asesor' ? 'Asesor' : 'Cliente';
+            $rol = match ($item['rol'] ?? '') {
+                'asesor' => 'Asesor',
+                'borrador' => 'Borrador IA (no enviado)',
+                default => 'Cliente',
+            };
             $at = isset($item['at']) ? trim((string) $item['at']) : '';
             $hora = '';
             if ($at !== '') {

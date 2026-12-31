@@ -80,12 +80,27 @@ return [
     */
     'agent' => [
         'enabled' => (bool) env('WA_AGENT_ENABLED', false),
-        /** n8n | langgraph — langgraph salta el orquestador sticky. */
+        /** n8n | langgraph | claude — langgraph y claude saltan el orquestador sticky. */
         'backend' => env('WA_AGENT_BACKEND', 'n8n'),
         'url' => env('N8N_WA_AGENT_URL', 'http://127.0.0.1:5678/webhook/interplus-wa-agent'),
         'langgraph_url' => env('WA_AGENT_LANGGRAPH_URL', 'http://127.0.0.1:8091/v1/turn'),
         /** Si true, sandbox 595000… usa langgraph aunque backend=n8n. */
         'langgraph_sandbox' => filter_var(env('WA_AGENT_LANGGRAPH_SANDBOX', true), FILTER_VALIDATE_BOOLEAN),
+        /** Motor propio con la API de Anthropic. Ver docs/wa-claude.md */
+        'claude' => [
+            'api_key' => env('ANTHROPIC_API_KEY'),
+            'model' => env('WA_AGENT_CLAUDE_MODEL', 'claude-sonnet-5-6'),
+            'effort' => env('WA_AGENT_CLAUDE_EFFORT', 'low'),
+            /** true = el playground 595000… usa Claude aunque producción siga con otro motor. */
+            'sandbox' => filter_var(env('WA_AGENT_CLAUDE_SANDBOX', false), FILTER_VALIDATE_BOOLEAN),
+            /** Por intento; se reintenta una vez solo si alcanza el tiempo total. */
+            'timeout_segundos' => max(5, (int) env('WA_AGENT_CLAUDE_TIMEOUT', 16)),
+            /** Total para todas las llamadas. ProcesarWhatsappAgentJob se corta a los 55 s. */
+            'limite_segundos' => min(40, max(10, (int) env('WA_AGENT_CLAUDE_LIMITE', 35))),
+            'usd_por_1m_in' => (float) env('WA_AGENT_CLAUDE_USD_1M_IN', 2.0),
+            'usd_por_1m_out' => (float) env('WA_AGENT_CLAUDE_USD_1M_OUT', 10.0),
+            'usd_por_1m_cache' => (float) env('WA_AGENT_CLAUDE_USD_1M_CACHE', 0.10),
+        ],
         'secret' => env('N8N_WA_AGENT_SECRET'),
         'timeout_ms' => (int) env('N8N_WA_AGENT_TIMEOUT_MS', 25000),
         'langgraph_timeout_ms' => (int) env('WA_AGENT_LANGGRAPH_TIMEOUT_MS', 35000),

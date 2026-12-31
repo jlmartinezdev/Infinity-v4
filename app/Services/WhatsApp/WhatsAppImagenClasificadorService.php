@@ -108,6 +108,33 @@ class WhatsAppImagenClasificadorService
         ];
     }
 
+    /**
+     * Foto del mensaje achicada, para un modelo que lee imágenes.
+     *
+     * @return array{mime: string, data: string}|null
+     */
+    public function imagenParaModelo(WhatsappMensaje $mensaje): ?array
+    {
+        if ($mensaje->tipo !== 'image') {
+            return null;
+        }
+        try {
+            $ruta = $this->whatsapp->rutaMediaLocal($mensaje);
+            $binario = $ruta !== null ? Storage::disk('local')->get($ruta) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+        // Un archivo que no es imagen haría rechazar todo el pedido.
+        if (! is_string($binario) || @getimagesizefromstring($binario) === false) {
+            return null;
+        }
+        if (! function_exists('imagecreatefromstring') || @imagecreatefromstring($binario) === false) {
+            return null;
+        }
+
+        return $this->jpegParaVision($binario);
+    }
+
     public static function resolverTipo(string $tipoVision, string $tipoTexto): string
     {
         $validos = [

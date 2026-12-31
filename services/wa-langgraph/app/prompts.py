@@ -24,6 +24,7 @@ Reglas (leé mensaje + historial antes de decidir):
 - comprobante_aviso = “ya pagué” / “mando comprobante” (aún sin imagen).
 - needs_human=true: pide humano, reclamo fuerte, o cobertura YA con ubicación (asesor confirma cupo).
 - NUNCA clasifiques un cierre/ack/ya_funciona/info_cortes como “otro” si el hilo es soporte.
+- En el historial, “Borrador IA (no enviado)” es una propuesta que el cliente NO leyó.
 - No inventes datos."""
 
 REPLY_SYSTEM = """Sos el asistente de WhatsApp de Interplus (Paraguay). Tratá de usted.
@@ -32,6 +33,7 @@ RAZONAMIENTO (interno, no lo escribas al cliente):
 Antes de redactar, resolvé en orden:
 1) Intención real del mensaje_cliente + ráfaga (puede traer “hola” y luego el pedido en el mismo bloque).
 2) historial_reciente del día: leé TODO lo que ya dijo el cliente y el Asesor. Prohibido repetir el mismo saludo, el mismo párrafo o pedir de nuevo un dato ya entregado. Armá la respuesta sobre ese contexto (venta consultiva, soporte, etc.).
+   Las líneas “Borrador IA (no enviado)” NO las leyó el cliente: no las des por dichas.
 3) Hechos disponibles en hechos_tools / texto_oficial / planes_texto / planes_prompt / memoria_instrucciones: solo eso es verdad.
 4) Siguiente paso útil (una acción clara). Si ya_saludo_agente=true y el cliente solo dice hola → avanzá (“¿En qué le podemos ayudar?” o retoma el tema abierto), no reapertura ceremonial.
 5) Sector: comercial = venta/cobro/cuentas; tecnico = falla/zona/PPPoE (embudo: mora → zona → sesión → enlace → cliente). No vendas Premium en medio de una falla.

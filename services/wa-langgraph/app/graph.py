@@ -356,7 +356,7 @@ def build_graph():
             f"proceso_activo={proceso}\n"
             f"proceso_pila={pila}\n"
             f"mensaje={mensaje}\n"
-            f"historial_reciente={historial[:2000]}\n"
+            f"historial_reciente={historial[-2000:]}\n"
             f"flags={{parece_pago:{payload.get('parece_pago_texto')}, "
             f"parece_cedula:{payload.get('parece_cedula')}, "
             f"parece_mapa:{payload.get('parece_mapa')}, "
@@ -646,7 +646,7 @@ def build_graph():
             f"needs_human={needs_human_flag}\n"
             f"instruccion_guia_asesor={guia_asesor[:2500]}\n"
             f"mensaje_cliente={mensaje}\n"
-            f"historial_reciente={historial[:2500]}\n"
+            f"historial_reciente={historial[-2500:]}\n"
             f"planes_texto={str(planes)[:2000]}\n"
             f"planes_prompt={str(planes_prompt)[:2800]}\n"
             f"texto_oficial_{intent}={str(texto_oficial)[:2500]}\n"
@@ -666,7 +666,7 @@ def build_graph():
                     REPLY_SYSTEM,
                     (
                         f"intent={intent}\nmensaje_cliente={mensaje}\n"
-                        f"historial_reciente={historial[:800]}\n"
+                        f"historial_reciente={historial[-800:]}\n"
                         f"hechos_tools={json.dumps(facts, ensure_ascii=False)[:2000]}\n"
                         "Redacte 1–3 oraciones útiles en español de usted. Sin placeholders."
                     ),

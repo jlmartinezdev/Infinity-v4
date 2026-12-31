@@ -23,7 +23,7 @@ API del grafo (solo localhost en la VM): `http://127.0.0.1:8091/health` y `POST 
 
 | Variable | Uso |
 |----------|-----|
-| `WA_AGENT_BACKEND` | `n8n` \| `langgraph` |
+| `WA_AGENT_BACKEND` | `n8n` \| `langgraph` \| `claude` ([wa-claude.md](wa-claude.md)) |
 | `WA_AGENT_LANGGRAPH_URL` | `http://127.0.0.1:8091/v1/turn` |
 | `WA_AGENT_LANGGRAPH_SANDBOX` | `true` = playground 595000 usa langgraph |
 | `WA_AGENT_GEMINI_API_KEY` | Misma key Gemini |

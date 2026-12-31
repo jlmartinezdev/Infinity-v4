@@ -1129,6 +1129,7 @@ class WhatsAppWebController extends Controller
             'fuera_ventana' => $fueraVentana,
             'sugerencia_ia' => app(\App\Services\WhatsApp\WhatsAppAgentService::class)
                 ->sugerenciaPendientePara($tel),
+            'aviso_ia' => config('whatsapp.agent.enabled') ? \App\Support\WaAgenteSalud::aviso() : null,
             'total' => $total,
             'fallidos' => $fallidos,
             'sin_leer' => $sinLeer,
@@ -1409,7 +1410,7 @@ class WhatsAppWebController extends Controller
         return response()->json([
             'ok' => (bool) ($out['ok'] ?? false),
             'sugerencia_ia' => $out['sugerencia'] ?? null,
-            'error' => $out['error'] ?? null,
+            'error' => \App\Support\WaAgenteSalud::explicar($out['error'] ?? null),
             'modo' => $out['modo'] ?? null,
         ], ($out['ok'] ?? false) ? 200 : 422);
     }

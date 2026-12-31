@@ -237,6 +237,8 @@ html.dark .wa-app .wa-nota-cancelar {
   border: 1px solid rgba(6, 95, 70, 0.18);
 }
 .wa-app .wa-sugerencia-guia .wa-input::placeholder { color: #6b7280; }
+.wa-app .wa-aviso-ia { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+html.dark .wa-app .wa-aviso-ia { background: #3b1518; color: #fecaca; border-color: #5f2327; }
 html.dark .wa-app .wa-sugerencia,
 html.dark .wa-app .wa-sugerencia-espera {
   background: #102923;

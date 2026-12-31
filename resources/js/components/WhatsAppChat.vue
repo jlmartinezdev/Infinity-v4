@@ -580,6 +580,11 @@
               >Retomar caso</button>
               <a v-else :href="enlacePlantillaVentana.href" class="font-semibold underline">{{ enlacePlantillaVentana.texto }}</a>
             </div>
+            <p
+              v-if="avisoIa && puedeEditar"
+              class="wa-aviso-ia relative z-10 border-t px-3 py-1.5 text-xs font-medium"
+              role="status"
+            >{{ avisoIa.mensaje }} <span v-if="avisoIaDesde" class="font-normal">Desde {{ avisoIaDesde }}.</span></p>
             <div
               v-if="sugerenciaIa && puedeEditar"
               class="wa-sugerencia relative z-10 border-t px-3 py-1.5 text-xs"
@@ -1559,6 +1564,14 @@ export default {
     sugerenciaIa() {
       return this.hiloMeta?.sugerencia_ia || null;
     },
+    avisoIa() {
+      return this.hiloMeta?.aviso_ia || null;
+    },
+    avisoIaDesde() {
+      const t = Date.parse(this.avisoIa?.desde || '');
+      if (!Number.isFinite(t)) return '';
+      return new Date(t).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    },
     sugerenciaEnComposer() {
       const reply = (this.sugerenciaIa?.reply || '').trim();
       return !!reply && (this.texto || '').trim() === reply;
@@ -1573,7 +1586,7 @@ export default {
     /** Último mensaje del cliente sin sugerencia aún → estamos esperando el borrador. */
     esperandoSugerenciaIa() {
       if (!this.puedeEditar || !this.configured || this.hiloMeta?.fuera_ventana) return false;
-      if (this.sugerenciaIa?.reply) return false;
+      if (this.sugerenciaIa?.reply || this.avisoIa) return false;
       const msgs = this.mensajes || [];
       if (!msgs.length) return false;
       const last = msgs[msgs.length - 1];
@@ -1889,6 +1902,7 @@ export default {
           ticket: data.ticket || null,
           fuera_ventana: data.fuera_ventana,
           sugerencia_ia: data.sugerencia_ia || null,
+          aviso_ia: data.aviso_ia || null,
           total: data.total,
           fallidos: data.fallidos,
           sin_leer: data.sin_leer,
